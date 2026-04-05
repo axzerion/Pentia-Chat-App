@@ -17,9 +17,9 @@ export interface ChatRepository {
   ): Promise<MessagePage>;
   sendTextMessage(input: SendTextMessageInput): Promise<ChatMessage>;
   sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage>;
-  subscribeToMessages(
+  subscribeToRoomMessages(
     roomId: string,
     listener: (messages: ChatMessage[]) => void,
   ): Unsubscribe;
-  shouldSubscribeToRoomNotifications(roomId: string): Promise<boolean>;
+  isSubscribedToRoomNotifications(roomId: string): Promise<boolean>;
 }
