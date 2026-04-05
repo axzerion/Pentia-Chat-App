@@ -6,3 +6,5 @@ export type RootStackParamList = {
     roomId: string;
   };
 };
+
+export type RootStackRouteName = keyof RootStackParamList;

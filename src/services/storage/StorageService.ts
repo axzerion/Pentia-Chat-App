@@ -1,4 +1,4 @@
 export interface StorageService {
-  uploadImage(uri: string, path: string): Promise<string>;
+  uploadImage(localUri: string, storagePath: string): Promise<string>;
   deleteFile(path: string): Promise<void>;
 }
