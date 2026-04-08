@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -34,14 +34,79 @@ function getAvatarFallback(displayName: string): string {
   return displayName.trim().charAt(0).toUpperCase() || '?';
 }
 
+function mergeMessages(
+  existingMessages: ChatMessage[],
+  incomingMessages: ChatMessage[],
+): ChatMessage[] {
+  const messagesById = new Map<string, ChatMessage>();
+
+  [...existingMessages, ...incomingMessages].forEach(message => {
+    messagesById.set(message.id, message);
+  });
+
+  return Array.from(messagesById.values()).sort((leftMessage, rightMessage) => {
+    return (
+      new Date(rightMessage.createdAt).getTime() -
+      new Date(leftMessage.createdAt).getTime()
+    );
+  });
+}
+
+function getOldestMessageId(messages: ChatMessage[]): string | undefined {
+  return messages[messages.length - 1]?.id;
+}
+
+function shouldExpectOlderMessages(pageMessages: ChatMessage[]): boolean {
+  return pageMessages.length === 50;
+}
+
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const { roomId } = route.params;
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [inputText, setInputText] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
+  const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+
+  const loadOlderMessages = useCallback(async (): Promise<void> => {
+    if (isLoading || isLoadingMore || !hasMore || nextCursor === undefined) {
+      return;
+    }
+
+    try {
+      setIsLoadingMore(true);
+
+      const olderMessagesPage = await chatRepository.getOlderMessages(
+        roomId,
+        nextCursor,
+        50,
+      );
+
+      if (olderMessagesPage.messages.length === 0) {
+        setHasMore(false);
+        setNextCursor(undefined);
+        return;
+      }
+
+      setMessages(currentMessages =>
+        mergeMessages(olderMessagesPage.messages, currentMessages),
+      );
+
+      setNextCursor(olderMessagesPage.nextCursor);
+      setHasMore(olderMessagesPage.nextCursor !== undefined);
+    } catch (error) {
+      Alert.alert(
+        'Unable to load older messages',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [hasMore, isLoading, isLoadingMore, nextCursor, roomId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -67,7 +132,18 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         }
 
         setRoom(openedRoom);
-        setMessages(recentMessagesPage.messages);
+        const mergedMessages = mergeMessages([], recentMessagesPage.messages);
+        setMessages(mergedMessages);
+        setNextCursor(
+          recentMessagesPage.nextCursor ??
+            (shouldExpectOlderMessages(mergedMessages)
+              ? getOldestMessageId(mergedMessages)
+              : undefined),
+        );
+        setHasMore(
+          recentMessagesPage.nextCursor !== undefined ||
+            shouldExpectOlderMessages(mergedMessages),
+        );
         setErrorMessage(null);
       } catch (error) {
         if (!isMounted) {
@@ -95,7 +171,49 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           return;
         }
 
-        setMessages(nextMessages);
+        setMessages(currentMessages => {
+          if (currentMessages.length === 0) {
+            const initialMessages = mergeMessages([], nextMessages).slice(0, 50);
+            return initialMessages;
+          }
+
+          const currentMessageIds = new Set(
+            currentMessages.map(message => message.id),
+          );
+          const oldestLoadedTimestamp = currentMessages[currentMessages.length - 1]
+            ?.createdAt;
+          const unseenRecentMessages = nextMessages.filter(message => {
+            if (currentMessageIds.has(message.id)) {
+              return false;
+            }
+
+            if (oldestLoadedTimestamp === undefined) {
+              return true;
+            }
+
+            return (
+              new Date(message.createdAt).getTime() >=
+              new Date(oldestLoadedTimestamp).getTime()
+            );
+          });
+
+          return mergeMessages(currentMessages, unseenRecentMessages);
+        });
+
+        setNextCursor(currentCursor => {
+          if (currentCursor !== undefined) {
+            return currentCursor;
+          }
+
+          const initialMessages = mergeMessages([], nextMessages).slice(0, 50);
+
+          return shouldExpectOlderMessages(initialMessages)
+            ? getOldestMessageId(initialMessages)
+            : undefined;
+        });
+        setHasMore(currentHasMore => {
+          return currentHasMore || shouldExpectOlderMessages(nextMessages);
+        });
       },
     );
 
@@ -198,10 +316,24 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           messages.length === 0 ? styles.emptyListContent : styles.listContent
         }
         data={messages}
+        inverted
         keyExtractor={item => item.id}
         renderItem={renderMessage}
+        onEndReached={() => void loadOlderMessages()}
+        onEndReachedThreshold={0.2}
         showsVerticalScrollIndicator={false}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListFooterComponent={
+          isLoadingMore ? (
+            <View style={styles.paginationLoader}>
+              <ActivityIndicator size="small" />
+            </View>
+          ) : hasMore ? (
+            <View style={styles.paginationPrompt}>
+              <Text style={styles.paginationPromptText}>Scroll up for more</Text>
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.statusTitle}>No messages yet</Text>
@@ -390,5 +522,17 @@ const styles = StyleSheet.create({
   },
   emptyState: {
     alignItems: 'center',
+  },
+  paginationLoader: {
+    paddingVertical: 12,
+  },
+  paginationPrompt: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  paginationPromptText: {
+    color: '#6B7280',
+    fontSize: 13,
+    fontWeight: '500',
   },
 });

@@ -29,6 +29,43 @@ const marcusUser = {
   avatarUrl: 'https://example.com/avatars/marcus.png',
 };
 
+function createSeedMessages(
+  roomId: string,
+  count: number,
+  senderPool: Array<{
+    id: string;
+    displayName: string;
+    avatarUrl: string;
+  }>,
+  startAt: string,
+  textPrefix: string,
+): ChatMessage[] {
+  const startTimestamp = new Date(startAt).getTime();
+
+  return Array.from({ length: count }, (_, index) => {
+    const sender = senderPool[index % senderPool.length];
+    const createdAt = new Date(startTimestamp + index * 60000).toISOString();
+    const messageNumber = index + 1;
+
+    return {
+      id: `msg-${roomId}-${messageNumber}`,
+      roomId,
+      text: `${textPrefix} ${messageNumber}`,
+      createdAt,
+      updatedAt: createdAt,
+      sender,
+    };
+  });
+}
+
+const generalRoomMessages = createSeedMessages(
+  'room-1',
+  60,
+  [systemUser, annaUser, marcusUser],
+  '2026-04-08T07:09:00.000Z',
+  'General room update',
+);
+
 const seededRooms: ChatRoom[] = [
   {
     id: 'room-1',
@@ -36,12 +73,12 @@ const seededRooms: ChatRoom[] = [
     description: 'Daily team coordination and announcements.',
     imageUrl: 'https://example.com/rooms/general.png',
     createdAt: '2026-04-01T08:00:00.000Z',
-    updatedAt: '2026-04-08T08:08:00.000Z',
+    updatedAt: generalRoomMessages[generalRoomMessages.length - 1].updatedAt,
     createdBy: systemUser,
     memberIds: [systemUser.id, annaUser.id, marcusUser.id],
-    lastMessageId: 'msg-room-1-3',
-    lastMessagePreview: 'Morning. I will post the QA checklist shortly.',
-    lastMessageAt: '2026-04-08T08:08:00.000Z',
+    lastMessageId: generalRoomMessages[generalRoomMessages.length - 1].id,
+    lastMessagePreview: generalRoomMessages[generalRoomMessages.length - 1].text,
+    lastMessageAt: generalRoomMessages[generalRoomMessages.length - 1].createdAt,
   },
   {
     id: 'room-2',
@@ -72,32 +109,7 @@ const seededRooms: ChatRoom[] = [
 ];
 
 const seededMessagesByRoom: Record<string, ChatMessage[]> = {
-  'room-1': [
-    {
-      id: 'msg-room-1-1',
-      roomId: 'room-1',
-      text: 'Welcome to General. Use this room for broad updates.',
-      createdAt: '2026-04-08T07:58:00.000Z',
-      updatedAt: '2026-04-08T07:58:00.000Z',
-      sender: systemUser,
-    },
-    {
-      id: 'msg-room-1-2',
-      roomId: 'room-1',
-      text: 'Good morning. Standup starts in ten minutes.',
-      createdAt: '2026-04-08T08:03:00.000Z',
-      updatedAt: '2026-04-08T08:03:00.000Z',
-      sender: annaUser,
-    },
-    {
-      id: 'msg-room-1-3',
-      roomId: 'room-1',
-      text: 'Morning. I will post the QA checklist shortly.',
-      createdAt: '2026-04-08T08:08:00.000Z',
-      updatedAt: '2026-04-08T08:08:00.000Z',
-      sender: marcusUser,
-    },
-  ],
+  'room-1': generalRoomMessages,
   'room-2': [
     {
       id: 'msg-room-2-1',
