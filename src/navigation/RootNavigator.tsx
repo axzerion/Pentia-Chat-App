@@ -6,20 +6,29 @@ import { ChatRoomsScreen } from '../screens/rooms';
 import { ChatRoomScreen } from '../screens/chat';
 import { RootStackParamList } from '../types/navigation';
 import { ROUTES } from '../constants/routes';
+import { useAuth } from '../contexts/AuthContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator(): React.JSX.Element {
+  const { user, isLoading } = useAuth();
+
   return (
     <Stack.Navigator
-      initialRouteName={ROUTES.Splash}
       screenOptions={{
         headerShown: false,
-      }}>
-      <Stack.Screen name={ROUTES.Splash} component={SplashScreen} />
-      <Stack.Screen name={ROUTES.Login} component={LoginScreen} />
-      <Stack.Screen name={ROUTES.ChatRooms} component={ChatRoomsScreen} />
-      <Stack.Screen name={ROUTES.ChatRoom} component={ChatRoomScreen} />
+      }}
+    >
+      {isLoading ? (
+        <Stack.Screen name={ROUTES.Splash} component={SplashScreen} />
+      ) : user ? (
+        <>
+          <Stack.Screen name={ROUTES.ChatRooms} component={ChatRoomsScreen} />
+          <Stack.Screen name={ROUTES.ChatRoom} component={ChatRoomScreen} />
+        </>
+      ) : (
+        <Stack.Screen name={ROUTES.Login} component={LoginScreen} />
+      )}
     </Stack.Navigator>
   );
 }
