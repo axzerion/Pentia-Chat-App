@@ -24,7 +24,14 @@ export function RootNavigator(): React.JSX.Element {
       ) : user ? (
         <>
           <Stack.Screen name={ROUTES.ChatRooms} component={ChatRoomsScreen} />
-          <Stack.Screen name={ROUTES.ChatRoom} component={ChatRoomScreen} />
+          <Stack.Screen
+            name={ROUTES.ChatRoom}
+            component={ChatRoomScreen}
+            options={{
+              headerShown: true,
+              title: 'Chat Room',
+            }}
+          />
         </>
       ) : (
         <Stack.Screen name={ROUTES.Login} component={LoginScreen} />
