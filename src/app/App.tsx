@@ -1,7 +1,7 @@
 import React from 'react';
 import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
-import { RootNavigator } from '../navigation/RootNavigator';
+import { RootNavigator } from '../navigation';
 import { AppProviders } from './AppProviders';
 import { AuthProvider } from '../contexts/AuthContext';
 import { colors } from '../theme';

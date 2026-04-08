@@ -1,36 +1,287 @@
-import React from 'react';
-import { Button, Text } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Button,
+  FlatList,
+  ListRenderItem,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ScreenContainer } from '../../components/common';
-import { RootStackParamList } from '../../types/navigation';
-import { ROUTES } from '../../constants/routes';
+import { ROUTES } from '../../constants';
 import { useAuth } from '../../contexts/AuthContext';
+import { ChatRoom } from '../../models';
+import { chatRepository } from '../../repositories/ChatRepositoryImpl';
+import { colors, spacing } from '../../theme';
+import { RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
   typeof ROUTES.ChatRooms
 >;
 
+function sortRoomsByRecentActivity(rooms: ChatRoom[]): ChatRoom[] {
+  return [...rooms].sort((leftRoom, rightRoom) => {
+    const leftTimestamp = leftRoom.lastMessageAt ?? leftRoom.updatedAt;
+    const rightTimestamp = rightRoom.lastMessageAt ?? rightRoom.updatedAt;
+
+    return (
+      new Date(rightTimestamp).getTime() - new Date(leftTimestamp).getTime()
+    );
+  });
+}
+
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
   const { signOut } = useAuth();
+  const [rooms, setRooms] = useState<ChatRoom[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const loadRooms = useCallback(
+    async (options?: { isRefresh?: boolean }): Promise<void> => {
+      const isRefresh = options?.isRefresh ?? false;
+
+      if (isRefresh) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+
+      try {
+        const fetchedRooms = await chatRepository.getRooms();
+        setRooms(sortRoomsByRecentActivity(fetchedRooms));
+        setErrorMessage(null);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Unable to load chat rooms right now.';
+
+        setErrorMessage(message);
+      } finally {
+        if (isRefresh) {
+          setIsRefreshing(false);
+        } else {
+          setIsLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void loadRooms();
+  }, [loadRooms]);
 
   const handleSignOut = async (): Promise<void> => {
     await signOut();
   };
 
-  return (
-    <ScreenContainer>
-      <Text>Chat Rooms Screen</Text>
+  const handleOpenRoom = (roomId: string): void => {
+    navigation.navigate(ROUTES.ChatRoom, { roomId });
+  };
 
-      <Button
-        title="Open Room"
-        onPress={() =>
-          navigation.navigate(ROUTES.ChatRoom, { roomId: 'room-1' })
+  const renderRoom: ListRenderItem<ChatRoom> = ({ item }) => {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => handleOpenRoom(item.id)}
+        style={({ pressed }) => [
+          styles.roomRow,
+          pressed ? styles.roomRowPressed : null,
+        ]}
+      >
+        <View style={styles.roomContent}>
+          <Text style={styles.roomName}>{item.name}</Text>
+          <Text numberOfLines={2} style={styles.roomDescription}>
+            {item.description ?? 'No description available.'}
+          </Text>
+        </View>
+        <Text style={styles.chevron}>{'>'}</Text>
+      </Pressable>
+    );
+  };
+
+  const keyExtractor = (item: ChatRoom): string => item.id;
+
+  if (isLoading) {
+    return (
+      <View style={styles.centeredContainer}>
+        <ActivityIndicator size="large" />
+        <Text style={styles.statusText}>Loading chat rooms...</Text>
+      </View>
+    );
+  }
+
+  if (errorMessage !== null && rooms.length === 0) {
+    return (
+      <View style={styles.centeredContainer}>
+        <Text style={styles.statusTitle}>Could not load rooms</Text>
+        <Text style={styles.statusText}>{errorMessage}</Text>
+        <Button title="Try Again" onPress={() => void loadRooms()} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTextContainer}>
+          <Text style={styles.title}>Chat Rooms</Text>
+          <Text style={styles.subtitle}>Choose a room to continue chatting.</Text>
+        </View>
+        <Button title="Sign Out" onPress={handleSignOut} />
+      </View>
+
+      {errorMessage !== null ? (
+        <View style={styles.inlineErrorContainer}>
+          <Text style={styles.inlineErrorText}>{errorMessage}</Text>
+        </View>
+      ) : null}
+
+      <FlatList
+        contentContainerStyle={
+          rooms.length === 0 ? styles.emptyListContent : styles.listContent
+        }
+        data={rooms}
+        keyExtractor={keyExtractor}
+        renderItem={renderRoom}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void loadRooms({ isRefresh: true })}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListEmptyComponent={
+          <View style={styles.emptyStateContainer}>
+            <Text style={styles.statusTitle}>No chat rooms available</Text>
+            <Text style={styles.statusText}>
+              Pull down to refresh and try again.
+            </Text>
+          </View>
         }
       />
-
-      <Button title="Sign Out" onPress={handleSignOut} />
-    </ScreenContainer>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: colors.background,
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+  },
+  header: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: spacing.lg,
+  },
+  headerTextContainer: {
+    flex: 1,
+    marginRight: 12,
+  },
+  title: {
+    color: '#111827',
+    fontSize: 28,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  subtitle: {
+    color: '#6B7280',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  listContent: {
+    paddingBottom: spacing.lg,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingBottom: spacing.lg,
+  },
+  roomRow: {
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderColor: '#E5E7EB',
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    minHeight: 84,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+  },
+  roomRowPressed: {
+    backgroundColor: '#F3F4F6',
+  },
+  roomContent: {
+    flex: 1,
+    marginRight: 12,
+  },
+  roomName: {
+    color: '#111827',
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  roomDescription: {
+    color: '#6B7280',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  chevron: {
+    color: '#9CA3AF',
+    fontSize: 24,
+    fontWeight: '600',
+  },
+  separator: {
+    height: 12,
+  },
+  centeredContainer: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    flex: 1,
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  statusTitle: {
+    color: '#111827',
+    fontSize: 20,
+    fontWeight: '600',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  statusText: {
+    color: '#6B7280',
+    fontSize: 15,
+    lineHeight: 22,
+    marginBottom: spacing.lg,
+    textAlign: 'center',
+  },
+  emptyStateContainer: {
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  inlineErrorContainer: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  inlineErrorText: {
+    color: '#B91C1C',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+});

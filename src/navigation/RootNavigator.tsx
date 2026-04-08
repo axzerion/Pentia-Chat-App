@@ -4,8 +4,8 @@ import { SplashScreen } from '../screens/splash';
 import { LoginScreen } from '../screens/auth';
 import { ChatRoomsScreen } from '../screens/rooms';
 import { ChatRoomScreen } from '../screens/chat';
-import { RootStackParamList } from '../types/navigation';
-import { ROUTES } from '../constants/routes';
+import { RootStackParamList } from '../types';
+import { ROUTES } from '../constants';
 import { useAuth } from '../contexts/AuthContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
