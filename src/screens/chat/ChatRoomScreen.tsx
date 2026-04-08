@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   ListRenderItem,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -35,6 +40,8 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [inputText, setInputText] = useState<string>('');
+  const [isSending, setIsSending] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -81,16 +88,59 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
     void loadRoomData();
 
+    const unsubscribe = chatRepository.subscribeToRoomMessages(
+      roomId,
+      nextMessages => {
+        if (!isMounted) {
+          return;
+        }
+
+        setMessages(nextMessages);
+      },
+    );
+
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, [roomId]);
+
+  const handleSendMessage = async (): Promise<void> => {
+    const trimmedText = inputText.trim();
+
+    if (trimmedText.length === 0 || isSending) {
+      return;
+    }
+
+    try {
+      setIsSending(true);
+
+      await chatRepository.sendTextMessage({
+        roomId,
+        text: trimmedText,
+      });
+
+      setInputText('');
+    } catch (error) {
+      Alert.alert(
+        'Unable to send message',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const isSendDisabled = inputText.trim().length === 0 || isSending;
 
   const renderMessage: ListRenderItem<ChatMessage> = ({ item }) => {
     return (
       <View style={styles.messageCard}>
         {item.sender.avatarUrl ? (
-          <Image source={{ uri: item.sender.avatarUrl }} style={styles.avatar} />
+          <Image
+            source={{ uri: item.sender.avatarUrl }}
+            style={styles.avatar}
+          />
         ) : (
           <View style={[styles.avatar, styles.avatarFallback]}>
             <Text style={styles.avatarFallbackText}>
@@ -131,7 +181,11 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+    >
       <View style={styles.header}>
         <Text style={styles.roomName}>{room?.name ?? 'Chat Room'}</Text>
         {room?.description ? (
@@ -157,7 +211,34 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           </View>
         }
       />
-    </View>
+
+      <View style={styles.composerContainer}>
+        <TextInput
+          value={inputText}
+          onChangeText={setInputText}
+          placeholder="Write a message..."
+          placeholderTextColor="#9CA3AF"
+          style={styles.input}
+          multiline
+          editable={!isSending}
+        />
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void handleSendMessage()}
+          disabled={isSendDisabled}
+          style={({ pressed }) => [
+            styles.sendButton,
+            isSendDisabled ? styles.sendButtonDisabled : null,
+            pressed && !isSendDisabled ? styles.sendButtonPressed : null,
+          ]}
+        >
+          <Text style={styles.sendButtonText}>
+            {isSending ? 'Sending...' : 'Send'}
+          </Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -243,6 +324,49 @@ const styles = StyleSheet.create({
     color: '#1F2937',
     fontSize: 15,
     lineHeight: 22,
+  },
+  composerContainer: {
+    alignItems: 'flex-end',
+    backgroundColor: '#FFFFFF',
+    borderTopColor: '#E5E7EB',
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+  },
+  input: {
+    backgroundColor: '#F9FAFB',
+    borderColor: '#D1D5DB',
+    borderRadius: 14,
+    borderWidth: 1,
+    color: '#111827',
+    flex: 1,
+    fontSize: 15,
+    marginRight: 12,
+    maxHeight: 120,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  sendButton: {
+    alignItems: 'center',
+    backgroundColor: '#2563EB',
+    borderRadius: 12,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 16,
+  },
+  sendButtonDisabled: {
+    backgroundColor: '#93C5FD',
+  },
+  sendButtonPressed: {
+    opacity: 0.85,
+  },
+  sendButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
   centeredContainer: {
     alignItems: 'center',
