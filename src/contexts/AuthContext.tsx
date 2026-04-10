@@ -12,6 +12,7 @@ interface AuthContextValue {
   user: AppUser | null;
   isLoading: boolean;
   signInWithGoogle(): Promise<void>;
+  signInWithFacebook(): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -36,6 +37,10 @@ export function AuthProvider({
     await authRepository.signInWithGoogle();
   };
 
+  const signInWithFacebook = async (): Promise<void> => {
+    await authRepository.signInWithFacebook();
+  };
+
   const signOut = async (): Promise<void> => {
     await authRepository.signOut();
   };
@@ -46,6 +51,7 @@ export function AuthProvider({
         user,
         isLoading,
         signInWithGoogle,
+        signInWithFacebook,
         signOut,
       }}
     >

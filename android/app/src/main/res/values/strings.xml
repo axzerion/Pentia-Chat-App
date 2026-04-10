@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">PentiaChatApp</string>
+    <string name="facebook_app_id">1280671150176495</string>
+    <string name="facebook_client_token">38d61abbda47541a862263471703068f</string>
 </resources>

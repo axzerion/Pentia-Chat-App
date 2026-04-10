@@ -1,4 +1,5 @@
 import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import { AccessToken, LoginManager } from 'react-native-fbsdk-next';
 import {
   GoogleSignin,
   statusCodes,
@@ -79,14 +80,20 @@ function getGoogleSignInSetupError(): Error {
 
 function mapFirebaseUser(user: FirebaseAuthTypes.User): AppUser {
   const timestamp = new Date().toISOString();
+  const createdAt = user.metadata.creationTime
+    ? new Date(user.metadata.creationTime).toISOString()
+    : timestamp;
+  const updatedAt = user.metadata.lastSignInTime
+    ? new Date(user.metadata.lastSignInTime).toISOString()
+    : createdAt;
 
   return {
     id: user.uid,
     displayName: user.displayName ?? 'Anonymous',
     email: user.email ?? undefined,
     avatarUrl: user.photoURL ?? undefined,
-    createdAt: timestamp,
-    updatedAt: timestamp,
+    createdAt,
+    updatedAt,
   };
 }
 
@@ -172,7 +179,39 @@ export class AuthRepositoryImpl implements AuthRepository {
   }
 
   async signInWithFacebook(): Promise<AppUser> {
-    throw new Error('Not implemented yet');
+    try {
+      const loginResult = await LoginManager.logInWithPermissions([
+        'public_profile',
+        'email',
+      ]);
+
+      if (loginResult.isCancelled) {
+        throw new Error('Facebook Sign-In was cancelled.');
+      }
+
+      const accessToken = await AccessToken.getCurrentAccessToken();
+
+      if (!accessToken?.accessToken) {
+        throw new Error(
+          'Facebook Sign-In did not return an access token. Verify the Facebook app configuration.',
+        );
+      }
+
+      const facebookCredential = auth.FacebookAuthProvider.credential(
+        accessToken.accessToken,
+      );
+      const userCredential = await auth().signInWithCredential(
+        facebookCredential,
+      );
+
+      return mapFirebaseUser(userCredential.user);
+    } catch (error) {
+      if (error instanceof Error) {
+        throw error;
+      }
+
+      throw new Error('Facebook Sign-In failed.');
+    }
   }
 
   async signOut(): Promise<void> {

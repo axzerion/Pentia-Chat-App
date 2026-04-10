@@ -4,9 +4,9 @@ import { ScreenContainer } from '../../components/common';
 import { useAuth } from '../../contexts/AuthContext';
 
 export function LoginScreen(): React.JSX.Element {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithFacebook, signInWithGoogle } = useAuth();
 
-  const handleLogin = async (): Promise<void> => {
+  const handleGoogleLogin = async (): Promise<void> => {
     try {
       await signInWithGoogle();
     } catch (error) {
@@ -17,10 +17,24 @@ export function LoginScreen(): React.JSX.Element {
     }
   };
 
+  const handleFacebookLogin = async (): Promise<void> => {
+    try {
+      await signInWithFacebook();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Unable to sign in with Facebook.';
+
+      Alert.alert('Login failed', message);
+    }
+  };
+
   return (
     <ScreenContainer>
       <Text>Login Screen</Text>
-      <Button title="Login with Google" onPress={handleLogin} />
+      <Button title="Login with Google" onPress={handleGoogleLogin} />
+      <Button title="Login with Facebook" onPress={handleFacebookLogin} />
     </ScreenContainer>
   );
 }
