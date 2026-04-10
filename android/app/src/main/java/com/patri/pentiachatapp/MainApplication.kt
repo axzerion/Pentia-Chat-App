@@ -1,4 +1,4 @@
-package com.pentiachatapp
+package com.patri.pentiachatapp
 
 import android.app.Application
 import com.facebook.react.PackageList

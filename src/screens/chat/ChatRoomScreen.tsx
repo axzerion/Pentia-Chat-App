@@ -15,9 +15,9 @@ import {
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ChatMessage, ChatRoom } from '../../models';
-import { chatRepository } from '../../repositories/ChatRepositoryImpl';
+import { chatRepository } from '../../repositories';
 import { colors, spacing } from '../../theme';
-import { RootStackParamList } from '../../types/navigation';
+import { RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatRoom'>;
 

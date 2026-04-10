@@ -1,4 +1,4 @@
-package com.pentiachatapp
+package com.patri.pentiachatapp
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
