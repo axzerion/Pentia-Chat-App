@@ -13,8 +13,8 @@ import {
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ROUTES } from '../../constants';
 import { useAuth } from '../../contexts/AuthContext';
+import { useChat } from '../../contexts/ChatContext';
 import { ChatRoom } from '../../models';
-import { chatRepository } from '../../repositories/ChatRepositoryImpl';
 import { colors, spacing } from '../../theme';
 import { RootStackParamList } from '../../types';
 
@@ -23,20 +23,10 @@ type Props = NativeStackScreenProps<
   typeof ROUTES.ChatRooms
 >;
 
-function sortRoomsByRecentActivity(rooms: ChatRoom[]): ChatRoom[] {
-  return [...rooms].sort((leftRoom, rightRoom) => {
-    const leftTimestamp = leftRoom.lastMessageAt ?? leftRoom.updatedAt;
-    const rightTimestamp = rightRoom.lastMessageAt ?? rightRoom.updatedAt;
-
-    return (
-      new Date(rightTimestamp).getTime() - new Date(leftTimestamp).getTime()
-    );
-  });
-}
-
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
   const { signOut } = useAuth();
+  const { getChatRooms, subscribeToChatRooms } = useChat();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -53,8 +43,8 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
       }
 
       try {
-        const fetchedRooms = await chatRepository.getRooms();
-        setRooms(sortRoomsByRecentActivity(fetchedRooms));
+        const fetchedRooms = await getChatRooms();
+        setRooms(fetchedRooms);
         setErrorMessage(null);
       } catch (error) {
         const message =
@@ -71,12 +61,28 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
         }
       }
     },
-    [],
+    [getChatRooms],
   );
 
   useEffect(() => {
     void loadRooms();
-  }, [loadRooms]);
+
+    const unsubscribe = subscribeToChatRooms(
+      nextRooms => {
+        setRooms(nextRooms);
+        setErrorMessage(null);
+        setIsLoading(false);
+      },
+      {
+        onError: error => {
+          setErrorMessage(error.message);
+          setIsLoading(false);
+        },
+      },
+    );
+
+    return unsubscribe;
+  }, [loadRooms, subscribeToChatRooms]);
 
   const handleSignOut = async (): Promise<void> => {
     await signOut();

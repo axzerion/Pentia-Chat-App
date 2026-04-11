@@ -14,8 +14,8 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useChat } from '../../contexts/ChatContext';
 import { ChatMessage, ChatRoom } from '../../models';
-import { chatRepository } from '../../repositories';
 import { colors, spacing } from '../../theme';
 import { RootStackParamList } from '../../types';
 
@@ -62,6 +62,13 @@ function shouldExpectOlderMessages(pageMessages: ChatMessage[]): boolean {
 
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const { roomId } = route.params;
+  const {
+    getRoomById,
+    getRecentMessages,
+    getOlderMessages,
+    subscribeToMessages,
+    sendMessage,
+  } = useChat();
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -80,11 +87,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     try {
       setIsLoadingMore(true);
 
-      const olderMessagesPage = await chatRepository.getOlderMessages(
-        roomId,
-        nextCursor,
-        50,
-      );
+      const olderMessagesPage = await getOlderMessages(roomId, nextCursor, 50);
 
       if (olderMessagesPage.messages.length === 0) {
         setHasMore(false);
@@ -106,7 +109,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     } finally {
       setIsLoadingMore(false);
     }
-  }, [hasMore, isLoading, isLoadingMore, nextCursor, roomId]);
+  }, [getOlderMessages, hasMore, isLoading, isLoadingMore, nextCursor, roomId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -116,8 +119,8 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
       try {
         const [openedRoom, recentMessagesPage] = await Promise.all([
-          chatRepository.openRoom(roomId),
-          chatRepository.getRecentMessages(roomId, 50),
+          getRoomById(roomId),
+          getRecentMessages(roomId, 50),
         ]);
 
         if (!isMounted) {
@@ -164,7 +167,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
     void loadRoomData();
 
-    const unsubscribe = chatRepository.subscribeToRoomMessages(
+    const unsubscribe = subscribeToMessages(
       roomId,
       nextMessages => {
         if (!isMounted) {
@@ -215,13 +218,22 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           return currentHasMore || shouldExpectOlderMessages(nextMessages);
         });
       },
+      {
+        onError: error => {
+          if (!isMounted) {
+            return;
+          }
+
+          setErrorMessage(error.message);
+        },
+      },
     );
 
     return () => {
       isMounted = false;
       unsubscribe();
     };
-  }, [roomId]);
+  }, [getRecentMessages, getRoomById, roomId, subscribeToMessages]);
 
   const handleSendMessage = async (): Promise<void> => {
     const trimmedText = inputText.trim();
@@ -233,7 +245,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     try {
       setIsSending(true);
 
-      await chatRepository.sendTextMessage({
+      await sendMessage({
         roomId,
         text: trimmedText,
       });

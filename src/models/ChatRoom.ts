@@ -4,6 +4,7 @@ import { ISODateString } from './ISODateString';
 export interface ChatRoom {
   id: string;
   name: string;
+  sortOrder: number;
   description?: string;
   imageUrl?: string;
   createdAt: ISODateString;
@@ -11,6 +12,7 @@ export interface ChatRoom {
   createdBy: Pick<AppUser, 'id' | 'displayName' | 'avatarUrl'>;
   memberIds: string[];
   lastMessageId?: string;
+  lastMessageText?: string;
   lastMessagePreview?: string;
   lastMessageAt?: ISODateString;
 }

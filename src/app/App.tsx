@@ -4,6 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { RootNavigator } from '../navigation';
 import { AppProviders } from './AppProviders';
 import { AuthProvider } from '../contexts/AuthContext';
+import { ChatProvider } from '../contexts/ChatContext';
 import { colors } from '../theme';
 
 function App(): React.JSX.Element {
@@ -14,9 +15,11 @@ function App(): React.JSX.Element {
         backgroundColor={colors.background}
       />
       <AuthProvider>
-        <NavigationContainer>
-          <RootNavigator />
-        </NavigationContainer>
+        <ChatProvider>
+          <NavigationContainer>
+            <RootNavigator />
+          </NavigationContainer>
+        </ChatProvider>
       </AuthProvider>
     </AppProviders>
   );

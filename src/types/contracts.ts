@@ -7,6 +7,10 @@ export interface MessagePage {
   nextCursor?: string;
 }
 
+export interface SubscriptionOptions {
+  onError?: (error: Error) => void;
+}
+
 export interface SendTextMessageInput {
   roomId: string;
   text: string;
