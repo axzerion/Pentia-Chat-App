@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { SignedInUserBar } from '../../components/common';
 import { ROUTES } from '../../constants';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
@@ -25,7 +26,7 @@ type Props = NativeStackScreenProps<
 
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { getChatRooms, subscribeToChatRooms } = useChat();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -141,7 +142,6 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
           <Text style={styles.title}>Chat Rooms</Text>
           <Text style={styles.subtitle}>Choose a room to continue chatting.</Text>
         </View>
-        <Button title="Sign Out" onPress={handleSignOut} />
       </View>
 
       {errorMessage !== null ? (
@@ -174,6 +174,8 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
           </View>
         }
       />
+
+      {user ? <SignedInUserBar user={user} onSignOut={handleSignOut} /> : null}
     </View>
   );
 }
