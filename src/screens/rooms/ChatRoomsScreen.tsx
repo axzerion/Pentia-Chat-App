@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SignedInUserBar } from '../../components/common';
 import { ROUTES } from '../../constants';
@@ -27,7 +28,8 @@ type Props = NativeStackScreenProps<
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
   const { user, signOut } = useAuth();
-  const { getChatRooms, subscribeToChatRooms } = useChat();
+  const { getChatRoomsWithUnreadCounts, subscribeToChatRoomsWithUnreadCounts } =
+    useChat();
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -44,7 +46,13 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
       }
 
       try {
-        const fetchedRooms = await getChatRooms();
+        if (user === null) {
+          setRooms([]);
+          setErrorMessage(null);
+          return;
+        }
+
+        const fetchedRooms = await getChatRoomsWithUnreadCounts(user.id);
         setRooms(fetchedRooms);
         setErrorMessage(null);
       } catch (error) {
@@ -62,13 +70,20 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
         }
       }
     },
-    [getChatRooms],
+    [getChatRoomsWithUnreadCounts, user],
   );
 
   useEffect(() => {
+    if (user === null) {
+      setRooms([]);
+      setIsLoading(false);
+      return;
+    }
+
     void loadRooms();
 
-    const unsubscribe = subscribeToChatRooms(
+    const unsubscribe = subscribeToChatRoomsWithUnreadCounts(
+      user.id,
       nextRooms => {
         setRooms(nextRooms);
         setErrorMessage(null);
@@ -83,7 +98,19 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
     );
 
     return unsubscribe;
-  }, [loadRooms, subscribeToChatRooms]);
+  }, [loadRooms, subscribeToChatRoomsWithUnreadCounts, user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (user === null) {
+        return undefined;
+      }
+
+      void loadRooms();
+
+      return undefined;
+    }, [loadRooms, user]),
+  );
 
   const handleSignOut = async (): Promise<void> => {
     await signOut();
@@ -104,7 +131,16 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
         ]}
       >
         <View style={styles.roomContent}>
-          <Text style={styles.roomName}>{item.name}</Text>
+          <View style={styles.roomHeaderRow}>
+            <Text style={styles.roomName}>{item.name}</Text>
+            {item.unreadCount > 0 ? (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadBadgeText}>
+                  {item.unreadCount > 99 ? '99+' : item.unreadCount}
+                </Text>
+              </View>
+            ) : null}
+          </View>
           <Text numberOfLines={2} style={styles.roomDescription}>
             {item.description ?? 'No description available.'}
           </Text>
@@ -234,16 +270,37 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 12,
   },
+  roomHeaderRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
   roomName: {
     color: '#111827',
+    flex: 1,
     fontSize: 18,
     fontWeight: '600',
-    marginBottom: 6,
+    marginRight: 10,
   },
   roomDescription: {
     color: '#6B7280',
     fontSize: 14,
     lineHeight: 20,
+  },
+  unreadBadge: {
+    alignItems: 'center',
+    backgroundColor: '#2563EB',
+    borderRadius: 999,
+    justifyContent: 'center',
+    minWidth: 24,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  unreadBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   chevron: {
     color: '#9CA3AF',

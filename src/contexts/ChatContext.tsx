@@ -10,6 +10,15 @@ import {
 
 interface ChatContextValue {
   getChatRooms(): Promise<ChatRoom[]>;
+  getChatRoomsWithUnreadCounts(userId: string): Promise<ChatRoom[]>;
+  subscribeToChatRoomsWithUnreadCounts(
+    userId: string,
+    listener: (rooms: ChatRoom[]) => void,
+    options?: SubscriptionOptions,
+  ): Unsubscribe;
+  getRoomReadState(userId: string, roomId: string): Promise<string | undefined>;
+  markRoomAsRead(userId: string, roomId: string): Promise<void>;
+  getUnreadCount(userId: string, roomId: string): Promise<number>;
   subscribeToChatRooms(
     listener: (rooms: ChatRoom[]) => void,
     options?: SubscriptionOptions,
@@ -36,6 +45,28 @@ export function ChatProvider({
 }: PropsWithChildren): React.JSX.Element {
   const value: ChatContextValue = {
     getChatRooms: () => chatRepository.getChatRooms(),
+    getChatRoomsWithUnreadCounts: userId =>
+      chatRepository.getChatRoomsWithUnreadCounts(userId),
+    subscribeToChatRoomsWithUnreadCounts: (userId, listener, options) =>
+      chatRepository.subscribeToChatRooms(
+        async () => {
+          try {
+            listener(await chatRepository.getChatRoomsWithUnreadCounts(userId));
+          } catch (error) {
+            options?.onError?.(
+              error instanceof Error
+                ? error
+                : new Error('Unable to load chat rooms with unread counts.'),
+            );
+          }
+        },
+        options,
+      ),
+    getRoomReadState: (userId, roomId) =>
+      chatRepository.getRoomReadState(userId, roomId),
+    markRoomAsRead: (userId, roomId) =>
+      chatRepository.markRoomAsRead(userId, roomId),
+    getUnreadCount: (userId, roomId) => chatRepository.getUnreadCount(userId, roomId),
     subscribeToChatRooms: (listener, options) =>
       chatRepository.subscribeToChatRooms(listener, options),
     getRoomById: roomId => chatRepository.openRoom(roomId),

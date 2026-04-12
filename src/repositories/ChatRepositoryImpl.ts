@@ -38,8 +38,14 @@ interface FirestoreChatMessageDocument {
   type?: 'text' | 'image';
 }
 
+interface FirestoreRoomStateDocument {
+  lastReadAt?: FirestoreTimestamp;
+}
+
 const CHAT_ROOMS_COLLECTION = 'chatRooms';
 const MESSAGES_SUBCOLLECTION = 'messages';
+const USERS_COLLECTION = 'users';
+const ROOM_STATES_SUBCOLLECTION = 'roomStates';
 const DEFAULT_MESSAGES_LIMIT = 50;
 
 function toErrorMessage(prefix: string, error: unknown): Error {
@@ -98,6 +104,7 @@ function mapChatRoomDocument(
     id: snapshot.id,
     name: toOptionalTrimmedString(data?.name) ?? 'Unnamed room',
     sortOrder: toSortOrder(data?.sortOrder),
+    unreadCount: 0,
     description: toOptionalTrimmedString(data?.description),
     createdAt: updatedAt,
     updatedAt,
@@ -152,6 +159,86 @@ export class ChatRepositoryImpl implements ChatRepository {
       );
     } catch (error) {
       throw toErrorMessage('Unable to load chat rooms.', error);
+    }
+  }
+
+  async getChatRoomsWithUnreadCounts(userId: string): Promise<ChatRoom[]> {
+    try {
+      const rooms = await this.getChatRooms();
+
+      return Promise.all(
+        rooms.map(async room => {
+          const unreadCount = await this.getUnreadCount(userId, room.id);
+
+          return {
+            ...room,
+            unreadCount,
+          };
+        }),
+      );
+    } catch (error) {
+      throw toErrorMessage('Unable to load chat rooms with unread counts.', error);
+    }
+  }
+
+  async getRoomReadState(
+    userId: string,
+    roomId: string,
+  ): Promise<string | undefined> {
+    try {
+      const snapshot = await this.getRoomStateDocument(userId, roomId).get();
+
+      if (!snapshot.exists()) {
+        return undefined;
+      }
+
+      const lastReadAt = snapshot.get('lastReadAt') as FirestoreTimestamp;
+
+      if (lastReadAt === undefined || lastReadAt === null) {
+        return undefined;
+      }
+
+      return toIsoDateString(lastReadAt, new Date(0).toISOString());
+    } catch (error) {
+      throw toErrorMessage('Unable to load room read state.', error);
+    }
+  }
+
+  async markRoomAsRead(userId: string, roomId: string): Promise<void> {
+    try {
+      await this.getRoomStateDocument(userId, roomId).set(
+        {
+          lastReadAt: firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } catch (error) {
+      throw toErrorMessage('Unable to mark room as read.', error);
+    }
+  }
+
+  async getUnreadCount(userId: string, roomId: string): Promise<number> {
+    try {
+      const lastReadAt = await this.getRoomReadState(userId, roomId);
+      const messagesCollection = this.getMessagesCollection(roomId);
+
+      if (lastReadAt === undefined) {
+        const snapshot = await messagesCollection.get();
+
+        return snapshot.size;
+      }
+
+      const unreadSnapshot = await messagesCollection
+        .where(
+          'createdAt',
+          '>',
+          firestore.Timestamp.fromDate(new Date(lastReadAt)),
+        )
+        .get();
+
+      return unreadSnapshot.size;
+    } catch (error) {
+      throw toErrorMessage('Unable to load unread count.', error);
     }
   }
 
@@ -395,6 +482,14 @@ export class ChatRepositoryImpl implements ChatRepository {
       .collection(
         MESSAGES_SUBCOLLECTION,
       ) as FirebaseFirestoreTypes.CollectionReference<FirestoreChatMessageDocument>;
+  }
+
+  private getRoomStateDocument(userId: string, roomId: string) {
+    return this.db
+      .collection(USERS_COLLECTION)
+      .doc(userId)
+      .collection(ROOM_STATES_SUBCOLLECTION)
+      .doc(roomId) as FirebaseFirestoreTypes.DocumentReference<FirestoreRoomStateDocument>;
   }
 }
 

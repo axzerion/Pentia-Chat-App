@@ -5,6 +5,7 @@ export interface ChatRoom {
   id: string;
   name: string;
   sortOrder: number;
+  unreadCount: number;
   description?: string;
   imageUrl?: string;
   createdAt: ISODateString;

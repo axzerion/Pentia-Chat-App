@@ -9,6 +9,10 @@ import {
 
 export interface ChatRepository {
   getChatRooms(): Promise<ChatRoom[]>;
+  getChatRoomsWithUnreadCounts(userId: string): Promise<ChatRoom[]>;
+  getRoomReadState(userId: string, roomId: string): Promise<string | undefined>;
+  markRoomAsRead(userId: string, roomId: string): Promise<void>;
+  getUnreadCount(userId: string, roomId: string): Promise<number>;
   subscribeToChatRooms(
     listener: (rooms: ChatRoom[]) => void,
     options?: SubscriptionOptions,

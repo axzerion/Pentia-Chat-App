@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
 import { ChatMessage, ChatRoom } from '../../models';
 import { colors, spacing } from '../../theme';
@@ -62,11 +63,13 @@ function shouldExpectOlderMessages(pageMessages: ChatMessage[]): boolean {
 
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const { roomId } = route.params;
+  const { user } = useAuth();
   const {
     getRoomById,
     getRecentMessages,
     getOlderMessages,
     subscribeToMessages,
+    markRoomAsRead,
     sendMessage,
   } = useChat();
   const [room, setRoom] = useState<ChatRoom | null>(null);
@@ -148,6 +151,10 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
             shouldExpectOlderMessages(mergedMessages),
         );
         setErrorMessage(null);
+
+        if (user !== null) {
+          await markRoomAsRead(user.id, roomId);
+        }
       } catch (error) {
         if (!isMounted) {
           return;
@@ -172,6 +179,10 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       nextMessages => {
         if (!isMounted) {
           return;
+        }
+
+        if (user !== null) {
+          void markRoomAsRead(user.id, roomId);
         }
 
         setMessages(currentMessages => {
@@ -233,7 +244,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       isMounted = false;
       unsubscribe();
     };
-  }, [getRecentMessages, getRoomById, roomId, subscribeToMessages]);
+  }, [getRecentMessages, getRoomById, markRoomAsRead, roomId, subscribeToMessages, user]);
 
   const handleSendMessage = async (): Promise<void> => {
     const trimmedText = inputText.trim();
