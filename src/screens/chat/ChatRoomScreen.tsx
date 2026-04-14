@@ -6,6 +6,7 @@ import {
   Image,
   KeyboardAvoidingView,
   ListRenderItem,
+  PermissionsAndroid,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,6 +15,13 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import {
+  Asset,
+  CameraOptions,
+  ImageLibraryOptions,
+  launchCamera,
+  launchImageLibrary,
+} from 'react-native-image-picker';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
 import { ChatMessage, ChatRoom } from '../../models';
@@ -61,6 +69,28 @@ function shouldExpectOlderMessages(pageMessages: ChatMessage[]): boolean {
   return pageMessages.length === 50;
 }
 
+async function requestAndroidCameraPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    return true;
+  }
+
+  const result = await PermissionsAndroid.request(
+    PermissionsAndroid.PERMISSIONS.CAMERA,
+  );
+
+  return result === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+function getSelectedAsset(assets?: Asset[]): Asset | null {
+  const asset = assets?.[0];
+
+  if (!asset?.uri) {
+    return null;
+  }
+
+  return asset;
+}
+
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const { roomId } = route.params;
   const { user } = useAuth();
@@ -71,6 +101,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     subscribeToMessages,
     markRoomAsRead,
     sendMessage,
+    sendImageMessage,
   } = useChat();
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -272,6 +303,100 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     }
   };
 
+  const handlePickedImage = useCallback(
+    async (asset: Asset | null): Promise<void> => {
+      if (!asset?.uri || isSending) {
+        return;
+      }
+
+      try {
+        setIsSending(true);
+        await sendImageMessage({
+          roomId,
+          imageUri: asset.uri,
+        });
+      } catch (error) {
+        Alert.alert(
+          'Unable to send image',
+          error instanceof Error ? error.message : 'Please try again.',
+        );
+      } finally {
+        setIsSending(false);
+      }
+    },
+    [isSending, roomId, sendImageMessage],
+  );
+
+  const handleChooseFromGallery = useCallback(async (): Promise<void> => {
+    const options: ImageLibraryOptions = {
+      mediaType: 'photo',
+      quality: 0.85,
+      selectionLimit: 1,
+    };
+
+    const result = await launchImageLibrary(options);
+
+    if (result.didCancel) {
+      return;
+    }
+
+    if (result.errorMessage) {
+      Alert.alert('Unable to open gallery', result.errorMessage);
+      return;
+    }
+
+    await handlePickedImage(getSelectedAsset(result.assets));
+  }, [handlePickedImage]);
+
+  const handleTakePhoto = useCallback(async (): Promise<void> => {
+    const hasPermission = await requestAndroidCameraPermission();
+
+    if (!hasPermission) {
+      Alert.alert('Camera unavailable', 'Camera permission was denied.');
+      return;
+    }
+
+    const options: CameraOptions = {
+      mediaType: 'photo',
+      quality: 0.85,
+      saveToPhotos: false,
+    };
+
+    const result = await launchCamera(options);
+
+    if (result.didCancel) {
+      return;
+    }
+
+    if (result.errorMessage) {
+      Alert.alert('Unable to open camera', result.errorMessage);
+      return;
+    }
+
+    await handlePickedImage(getSelectedAsset(result.assets));
+  }, [handlePickedImage]);
+
+  const promptForImageSource = useCallback((): void => {
+    Alert.alert('Send image', 'Choose an image source.', [
+      {
+        text: 'Camera',
+        onPress: () => {
+          void handleTakePhoto();
+        },
+      },
+      {
+        text: 'Gallery',
+        onPress: () => {
+          void handleChooseFromGallery();
+        },
+      },
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+    ]);
+  }, [handleChooseFromGallery, handleTakePhoto]);
+
   const isSendDisabled = inputText.trim().length === 0 || isSending;
 
   const renderMessage: ListRenderItem<ChatMessage> = ({ item }) => {
@@ -297,7 +422,18 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
               {formatMessageDate(item.createdAt)}
             </Text>
           </View>
-          <Text style={styles.messageText}>{item.text ?? ''}</Text>
+
+          {item.type === 'image' && item.imageUrl ? (
+            <Image
+              source={{ uri: item.imageUrl }}
+              style={styles.messageImage}
+              resizeMode="contain"
+            />
+          ) : null}
+
+          {item.text ? (
+            <Text style={styles.messageText}>{item.text}</Text>
+          ) : null}
         </View>
       </View>
     );
@@ -368,6 +504,19 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       />
 
       <View style={styles.composerContainer}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={promptForImageSource}
+          disabled={isSending}
+          style={({ pressed }) => [
+            styles.attachButton,
+            isSending ? styles.attachButtonDisabled : null,
+            pressed && !isSending ? styles.attachButtonPressed : null,
+          ]}
+        >
+          <Text style={styles.attachButtonText}>+</Text>
+        </Pressable>
+
         <TextInput
           value={inputText}
           onChangeText={setInputText}
@@ -479,6 +628,13 @@ const styles = StyleSheet.create({
     color: '#1F2937',
     fontSize: 15,
     lineHeight: 22,
+    marginTop: 10,
+  },
+  messageImage: {
+    backgroundColor: '#E5E7EB',
+    borderRadius: 12,
+    height: 220,
+    width: '100%',
   },
   composerContainer: {
     alignItems: 'flex-end',
@@ -488,6 +644,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: spacing.lg,
     paddingVertical: 12,
+  },
+  attachButton: {
+    alignItems: 'center',
+    backgroundColor: '#E5E7EB',
+    borderRadius: 12,
+    height: 44,
+    justifyContent: 'center',
+    marginRight: 12,
+    width: 44,
+  },
+  attachButtonDisabled: {
+    opacity: 0.6,
+  },
+  attachButtonPressed: {
+    opacity: 0.85,
+  },
+  attachButtonText: {
+    color: '#111827',
+    fontSize: 24,
+    fontWeight: '600',
+    lineHeight: 26,
   },
   input: {
     backgroundColor: '#F9FAFB',
@@ -500,9 +677,9 @@ const styles = StyleSheet.create({
     marginRight: 12,
     maxHeight: 120,
     minHeight: 44,
+    paddingBottom: 12,
     paddingHorizontal: 14,
     paddingTop: 12,
-    paddingBottom: 12,
   },
   sendButton: {
     alignItems: 'center',

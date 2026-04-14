@@ -3,6 +3,7 @@ import { ChatMessage, ChatRoom } from '../models';
 import { chatRepository } from '../repositories';
 import {
   MessagePage,
+  SendImageMessageInput,
   SendTextMessageInput,
   SubscriptionOptions,
   Unsubscribe,
@@ -36,6 +37,7 @@ interface ChatContextValue {
     options?: SubscriptionOptions,
   ): Unsubscribe;
   sendMessage(input: SendTextMessageInput): Promise<ChatMessage>;
+  sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage>;
 }
 
 const ChatContext = createContext<ChatContextValue | undefined>(undefined);
@@ -77,6 +79,7 @@ export function ChatProvider({
     subscribeToMessages: (roomId, listener, options) =>
       chatRepository.subscribeToMessages(roomId, listener, options),
     sendMessage: input => chatRepository.sendMessage(input),
+    sendImageMessage: input => chatRepository.sendImageMessage(input),
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

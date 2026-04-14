@@ -9,6 +9,7 @@ import {
   SubscriptionOptions,
   Unsubscribe,
 } from '../types';
+import { firebaseStorageService } from '../services/storage';
 import { authRepository } from './AuthRepositoryImpl';
 import { ChatRepository } from './ChatRepository';
 
@@ -23,6 +24,7 @@ interface FirestoreChatRoomDocument {
   name?: string | null;
   sortOrder?: number | null;
   description?: string | null;
+  lastMessageSenderName?: string | null;
   lastMessageText?: string | null;
   lastMessageAt?: FirestoreTimestamp;
   updatedAt?: FirestoreTimestamp;
@@ -31,10 +33,12 @@ interface FirestoreChatRoomDocument {
 interface FirestoreChatMessageDocument {
   id?: string;
   text?: string;
+  imageUrl?: string;
   senderId?: string;
   senderName?: string;
   senderAvatar?: string;
   createdAt?: FirestoreTimestamp;
+  updatedAt?: FirestoreTimestamp;
   type?: 'text' | 'image';
 }
 
@@ -42,11 +46,19 @@ interface FirestoreRoomStateDocument {
   lastReadAt?: FirestoreTimestamp;
 }
 
+interface LastMessageSummary {
+  senderName?: string;
+}
+
 const CHAT_ROOMS_COLLECTION = 'chatRooms';
 const MESSAGES_SUBCOLLECTION = 'messages';
 const USERS_COLLECTION = 'users';
 const ROOM_STATES_SUBCOLLECTION = 'roomStates';
 const DEFAULT_MESSAGES_LIMIT = 50;
+
+firestore().settings({
+  ignoreUndefinedProperties: true,
+});
 
 function toErrorMessage(prefix: string, error: unknown): Error {
   if (error instanceof Error) {
@@ -88,12 +100,53 @@ function toSortOrder(value: unknown): number {
     : Number.MAX_SAFE_INTEGER;
 }
 
+function compareRoomsByLastMessage(leftRoom: ChatRoom, rightRoom: ChatRoom): number {
+  const leftTimestamp = leftRoom.lastMessageAt ?? leftRoom.updatedAt;
+  const rightTimestamp = rightRoom.lastMessageAt ?? rightRoom.updatedAt;
+  const timestampDifference =
+    new Date(rightTimestamp).getTime() - new Date(leftTimestamp).getTime();
+
+  if (timestampDifference !== 0) {
+    return timestampDifference;
+  }
+
+  return leftRoom.sortOrder - rightRoom.sortOrder;
+}
+
+function getPreferredSenderName(currentUser: {
+  displayName?: string;
+  email?: string;
+}): string {
+  const displayName = currentUser.displayName?.trim();
+
+  if (displayName) {
+    return displayName;
+  }
+
+  const email = currentUser.email?.trim();
+
+  if (email) {
+    return email;
+  }
+
+  return 'Unknown user';
+}
+
+function getImageStoragePath(roomId: string, messageId: string, imageUri: string): string {
+  const sanitizedUri = imageUri.split('?')[0];
+  const extensionMatch = sanitizedUri.match(/\.([a-zA-Z0-9]+)$/);
+  const extension = extensionMatch?.[1]?.toLowerCase() ?? 'jpg';
+
+  return `chatRooms/${roomId}/messages/${messageId}.${extension}`;
+}
+
 function mapChatRoomDocument(
   snapshot: FirebaseFirestoreTypes.DocumentSnapshot<FirestoreChatRoomDocument>,
 ): ChatRoom {
   const data = snapshot.data();
   const fallbackIso = new Date(0).toISOString();
   const updatedAt = toIsoDateString(data?.updatedAt, fallbackIso);
+  const lastMessageSenderName = toOptionalTrimmedString(data?.lastMessageSenderName);
   const lastMessageText = toOptionalTrimmedString(data?.lastMessageText);
   const lastMessageAt =
     data?.lastMessageAt === null || data?.lastMessageAt === undefined
@@ -114,6 +167,7 @@ function mapChatRoomDocument(
       avatarUrl: undefined,
     },
     memberIds: [],
+    lastMessageSenderName,
     lastMessageText,
     lastMessagePreview: lastMessageText,
     lastMessageAt,
@@ -127,16 +181,19 @@ function mapChatMessageDocument(
   const data = snapshot.data();
   const fallbackIso = new Date(0).toISOString();
   const createdAt = toIsoDateString(data?.createdAt, fallbackIso);
+  const updatedAt = toIsoDateString(data?.updatedAt ?? data?.createdAt, createdAt);
   const text = data?.text?.trim() || undefined;
   const type = data?.type ?? 'text';
+  const imageUrl = toOptionalTrimmedString(data?.imageUrl);
 
   return {
     id: snapshot.id,
     roomId,
     type,
     text,
+    imageUrl,
     createdAt,
-    updatedAt: createdAt,
+    updatedAt,
     sender: {
       id: data?.senderId?.trim() || 'unknown',
       displayName: data?.senderName?.trim() || 'Unknown user',
@@ -148,15 +205,42 @@ function mapChatMessageDocument(
 export class ChatRepositoryImpl implements ChatRepository {
   private readonly db = firestore();
 
+  private async hydrateLastMessageSenderName(room: ChatRoom): Promise<ChatRoom> {
+    if (room.lastMessageSenderName || !room.lastMessageAt) {
+      return room;
+    }
+
+    try {
+      const latestMessageSnapshot = await this.getMessagesCollection(room.id)
+        .orderBy('createdAt', 'desc')
+        .limit(1)
+        .get();
+
+      const latestMessage = latestMessageSnapshot.docs[0]?.data() as
+        | LastMessageSummary
+        | undefined;
+      const senderName = toOptionalTrimmedString(latestMessage?.senderName);
+
+      return senderName
+        ? {
+            ...room,
+            lastMessageSenderName: senderName,
+          }
+        : room;
+    } catch {
+      return room;
+    }
+  }
+
   async getChatRooms(): Promise<ChatRoom[]> {
     try {
       const snapshot = await this.getChatRoomsCollection()
-        .orderBy('sortOrder', 'asc')
+        .orderBy('lastMessageAt', 'desc')
         .get();
 
-      return snapshot.docs.map(documentSnapshot =>
-        mapChatRoomDocument(documentSnapshot),
-      );
+      return snapshot.docs
+        .map(documentSnapshot => mapChatRoomDocument(documentSnapshot))
+        .sort(compareRoomsByLastMessage);
     } catch (error) {
       throw toErrorMessage('Unable to load chat rooms.', error);
     }
@@ -164,7 +248,9 @@ export class ChatRepositoryImpl implements ChatRepository {
 
   async getChatRoomsWithUnreadCounts(userId: string): Promise<ChatRoom[]> {
     try {
-      const rooms = await this.getChatRooms();
+      const rooms = await Promise.all(
+        (await this.getChatRooms()).map(room => this.hydrateLastMessageSenderName(room)),
+      );
 
       return Promise.all(
         rooms.map(async room => {
@@ -247,12 +333,12 @@ export class ChatRepositoryImpl implements ChatRepository {
     options?: SubscriptionOptions,
   ): Unsubscribe {
     return this.getChatRoomsCollection()
-      .orderBy('sortOrder', 'asc')
+      .orderBy('lastMessageAt', 'desc')
       .onSnapshot(
         snapshot => {
-          const rooms = snapshot.docs.map(documentSnapshot =>
-            mapChatRoomDocument(documentSnapshot),
-          );
+          const rooms = snapshot.docs
+            .map(documentSnapshot => mapChatRoomDocument(documentSnapshot))
+            .sort(compareRoomsByLastMessage);
 
           listener(rooms);
         },
@@ -373,13 +459,15 @@ export class ChatRepositoryImpl implements ChatRepository {
     const messageReference = messagesCollection.doc();
     const now = new Date().toISOString();
     const serverTimestamp = firestore.FieldValue.serverTimestamp();
+    const senderName = getPreferredSenderName(currentUser);
     const messageDocument: FirestoreChatMessageDocument = {
       id: messageReference.id,
       text: trimmedText,
       senderId: currentUser.id,
-      senderName: currentUser.displayName,
+      senderName,
       senderAvatar: currentUser.avatarUrl,
       createdAt: serverTimestamp,
+      updatedAt: serverTimestamp,
       type: 'text',
     };
 
@@ -391,6 +479,7 @@ export class ChatRepositoryImpl implements ChatRepository {
         roomReference,
         {
           id: input.roomId,
+          lastMessageSenderName: senderName,
           lastMessageText: trimmedText,
           lastMessageAt: serverTimestamp,
           updatedAt: serverTimestamp,
@@ -412,7 +501,7 @@ export class ChatRepositoryImpl implements ChatRepository {
           updatedAt: now,
           sender: {
             id: currentUser.id,
-            displayName: currentUser.displayName,
+            displayName: senderName,
             avatarUrl: currentUser.avatarUrl,
           },
         };
@@ -429,9 +518,101 @@ export class ChatRepositoryImpl implements ChatRepository {
   }
 
   async sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage> {
-    throw new Error(
-      `Image messages are not implemented in Firestore yet for room "${input.roomId}".`,
-    );
+    const currentUser = await authRepository.getCurrentUser();
+
+    if (currentUser === null) {
+      throw new Error('Cannot send an image without a signed-in user.');
+    }
+
+    const roomReference = this.db
+      .collection(CHAT_ROOMS_COLLECTION)
+      .doc(input.roomId) as FirebaseFirestoreTypes.DocumentReference<FirestoreChatRoomDocument>;
+    const roomSnapshot = await roomReference.get();
+
+    if (!roomSnapshot.exists()) {
+      throw new Error(`Cannot send an image to unknown room "${input.roomId}".`);
+    }
+
+    const imageUri = input.imageUri.trim();
+    const trimmedText = input.text?.trim();
+
+    if (imageUri.length === 0) {
+      throw new Error('Image URI is required.');
+    }
+
+    const messagesCollection = this.getMessagesCollection(input.roomId);
+    const messageReference = messagesCollection.doc();
+    const now = new Date().toISOString();
+    const serverTimestamp = firestore.FieldValue.serverTimestamp();
+    const senderName = getPreferredSenderName(currentUser);
+    const storagePath = getImageStoragePath(input.roomId, messageReference.id, imageUri);
+
+    try {
+      const imageUrl = await firebaseStorageService.uploadImage(imageUri, storagePath);
+      const messageDocument: FirestoreChatMessageDocument = {
+        id: messageReference.id,
+        imageUrl,
+        senderId: currentUser.id,
+        senderName,
+        createdAt: serverTimestamp,
+        updatedAt: serverTimestamp,
+        type: 'image',
+      };
+
+      if (trimmedText && trimmedText.length > 0) {
+        messageDocument.text = trimmedText;
+      }
+
+      if (currentUser.avatarUrl && currentUser.avatarUrl.length > 0) {
+        messageDocument.senderAvatar = currentUser.avatarUrl;
+      }
+
+      console.log(
+        'FINAL MESSAGE DOCUMENT',
+        JSON.stringify(messageDocument, null, 2),
+      );
+
+      const batch = this.db.batch();
+
+      batch.set(messageReference, messageDocument);
+      batch.set(
+        roomReference,
+        {
+          id: input.roomId,
+          lastMessageSenderName: senderName,
+          lastMessageText:
+            trimmedText && trimmedText.length > 0 ? trimmedText : 'Sent a photo',
+          lastMessageAt: serverTimestamp,
+          updatedAt: serverTimestamp,
+        },
+        { merge: true },
+      );
+
+      await batch.commit();
+
+      const savedMessageSnapshot = await messageReference.get();
+
+      if (!savedMessageSnapshot.exists()) {
+        return {
+          id: messageReference.id,
+          roomId: input.roomId,
+          type: 'image',
+          text: trimmedText,
+          imageUrl,
+          createdAt: now,
+          updatedAt: now,
+          sender: {
+            id: currentUser.id,
+            displayName: senderName,
+            avatarUrl: currentUser.avatarUrl,
+          },
+        };
+      }
+
+      return mapChatMessageDocument(input.roomId, savedMessageSnapshot);
+    } catch (error) {
+      throw toErrorMessage('Unable to send image message.', error);
+    }
   }
 
   subscribeToMessages(

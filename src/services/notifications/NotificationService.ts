@@ -1,5 +1,9 @@
+import { Unsubscribe } from '../../types';
+
 export interface NotificationService {
-  shouldSubscribeToRoomNotifications(roomId: string): Promise<boolean>;
+  hasPermission(): Promise<boolean>;
   requestPermission(): Promise<boolean>;
-  registerDevice(): Promise<string | null>;
+  getToken(): Promise<string | null>;
+  subscribeToTokenRefresh(listener: (token: string) => void): Unsubscribe;
+  subscribeToForegroundMessages(): Unsubscribe;
 }

@@ -13,6 +13,7 @@ export interface ChatRoom {
   createdBy: Pick<AppUser, 'id' | 'displayName' | 'avatarUrl'>;
   memberIds: string[];
   lastMessageId?: string;
+  lastMessageSenderName?: string;
   lastMessageText?: string;
   lastMessagePreview?: string;
   lastMessageAt?: ISODateString;

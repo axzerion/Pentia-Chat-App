@@ -5,6 +5,8 @@ import { RootNavigator } from '../navigation';
 import { AppProviders } from './AppProviders';
 import { AuthProvider } from '../contexts/AuthContext';
 import { ChatProvider } from '../contexts/ChatContext';
+import { NotificationProvider } from '../contexts/NotificationContext';
+import { linking } from '../navigation/linking';
 import { colors } from '../theme';
 
 function App(): React.JSX.Element {
@@ -16,9 +18,11 @@ function App(): React.JSX.Element {
       />
       <AuthProvider>
         <ChatProvider>
-          <NavigationContainer>
-            <RootNavigator />
-          </NavigationContainer>
+          <NotificationProvider>
+            <NavigationContainer linking={linking}>
+              <RootNavigator />
+            </NavigationContainer>
+          </NotificationProvider>
         </ChatProvider>
       </AuthProvider>
     </AppProviders>

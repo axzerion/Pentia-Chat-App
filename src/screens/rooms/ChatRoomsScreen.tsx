@@ -25,6 +25,47 @@ type Props = NativeStackScreenProps<
   typeof ROUTES.ChatRooms
 >;
 
+function formatLastMessageTime(value?: string): string {
+  if (!value) {
+    return 'No messages yet';
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return 'No messages yet';
+  }
+
+  const now = new Date();
+
+  if (now.toDateString() === date.toDateString()) {
+    return date.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  return date.toLocaleDateString([], {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function getLastMessageContext(room: ChatRoom): string {
+  const preview = room.lastMessagePreview ?? room.lastMessageText;
+  const senderName = room.lastMessageSenderName?.trim();
+
+  if (!preview || preview.trim().length === 0) {
+    return 'No messages yet';
+  }
+
+  if (!senderName) {
+    return preview.trim();
+  }
+
+  return `${senderName}: ${preview.trim()}`;
+}
+
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
   const { user, signOut } = useAuth();
@@ -131,19 +172,35 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
         ]}
       >
         <View style={styles.roomContent}>
-          <View style={styles.roomHeaderRow}>
-            <Text style={styles.roomName}>{item.name}</Text>
-            {item.unreadCount > 0 ? (
-              <View style={styles.unreadBadge}>
-                <Text style={styles.unreadBadgeText}>
-                  {item.unreadCount > 99 ? '99+' : item.unreadCount}
-                </Text>
-              </View>
-            ) : null}
+          <View style={styles.roomTopRow}>
+            <View style={styles.roomHeader}>
+              <Text numberOfLines={1} style={styles.roomName}>
+                {item.name}
+              </Text>
+              <Text numberOfLines={2} style={styles.roomDescription}>
+                {item.description ?? 'No description available.'}
+              </Text>
+            </View>
+            <View style={styles.roomMeta}>
+              <Text style={styles.lastMessageTime}>
+                {formatLastMessageTime(item.lastMessageAt)}
+              </Text>
+              <Text
+                numberOfLines={2}
+                ellipsizeMode="tail"
+                style={styles.lastMessageContext}
+              >
+                {getLastMessageContext(item)}
+              </Text>
+              {item.unreadCount > 0 ? (
+                <View style={styles.unreadBadge}>
+                  <Text style={styles.unreadBadgeText}>
+                    {item.unreadCount > 99 ? '99+' : item.unreadCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
-          <Text numberOfLines={2} style={styles.roomDescription}>
-            {item.description ?? 'No description available.'}
-          </Text>
         </View>
         <Text style={styles.chevron}>{'>'}</Text>
       </Pressable>
@@ -270,18 +327,38 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 12,
   },
-  roomHeaderRow: {
-    alignItems: 'center',
+  roomTopRow: {
+    alignItems: 'flex-start',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+  },
+  roomHeader: {
+    flex: 1,
   },
   roomName: {
     color: '#111827',
-    flex: 1,
     fontSize: 18,
     fontWeight: '600',
+    marginBottom: 6,
     marginRight: 10,
+  },
+  roomMeta: {
+    alignItems: 'flex-end',
+    flexShrink: 0,
+    marginLeft: 12,
+  },
+  lastMessageTime: {
+    color: '#6B7280',
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  lastMessageContext: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: 6,
+    maxWidth: 120,
+    textAlign: 'right',
   },
   roomDescription: {
     color: '#6B7280',
