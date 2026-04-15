@@ -1,10 +1,12 @@
 import React from 'react';
-import { Alert, Button, Text } from 'react-native';
+import { Alert, Button, StyleSheet, Text } from 'react-native';
 import { ScreenContainer } from '../../components/common';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAppTheme } from '../../contexts/ThemeContext';
 
 export function LoginScreen(): React.JSX.Element {
   const { signInWithFacebook, signInWithGoogle } = useAuth();
+  const { theme } = useAppTheme();
 
   const handleGoogleLogin = async (): Promise<void> => {
     try {
@@ -32,9 +34,15 @@ export function LoginScreen(): React.JSX.Element {
 
   return (
     <ScreenContainer>
-      <Text>Login Screen</Text>
+      <Text style={[styles.title, { color: theme.colors.text }]}>Login Screen</Text>
       <Button title="Login with Google" onPress={handleGoogleLogin} />
       <Button title="Login with Facebook" onPress={handleFacebookLogin} />
     </ScreenContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  title: {
+    marginBottom: 16,
+  },
+});

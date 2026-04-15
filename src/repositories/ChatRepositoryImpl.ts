@@ -42,7 +42,7 @@ interface FirestoreChatMessageDocument {
   type?: 'text' | 'image';
 }
 
-interface FirestoreRoomStateDocument {
+interface FirestoreReadReceiptDocument {
   lastReadAt?: FirestoreTimestamp;
 }
 
@@ -52,8 +52,7 @@ interface LastMessageSummary {
 
 const CHAT_ROOMS_COLLECTION = 'chatRooms';
 const MESSAGES_SUBCOLLECTION = 'messages';
-const USERS_COLLECTION = 'users';
-const ROOM_STATES_SUBCOLLECTION = 'roomStates';
+const READ_RECEIPTS_SUBCOLLECTION = 'readReceipts';
 const DEFAULT_MESSAGES_LIMIT = 50;
 
 firestore().settings({
@@ -666,11 +665,12 @@ export class ChatRepositoryImpl implements ChatRepository {
   }
 
   private getRoomStateDocument(userId: string, roomId: string) {
-    return this.db
-      .collection(USERS_COLLECTION)
-      .doc(userId)
-      .collection(ROOM_STATES_SUBCOLLECTION)
-      .doc(roomId) as FirebaseFirestoreTypes.DocumentReference<FirestoreRoomStateDocument>;
+    return this.getChatRoomsCollection()
+      .doc(roomId)
+      .collection(
+        READ_RECEIPTS_SUBCOLLECTION,
+      )
+      .doc(userId) as FirebaseFirestoreTypes.DocumentReference<FirestoreReadReceiptDocument>;
   }
 }
 

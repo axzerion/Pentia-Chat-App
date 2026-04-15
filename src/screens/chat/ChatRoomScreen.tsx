@@ -6,9 +6,11 @@ import {
   Image,
   KeyboardAvoidingView,
   ListRenderItem,
+  Modal,
   PermissionsAndroid,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -24,8 +26,9 @@ import {
 } from 'react-native-image-picker';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
+import { useAppTheme } from '../../contexts/ThemeContext';
 import { ChatMessage, ChatRoom } from '../../models';
-import { colors, spacing } from '../../theme';
+import { AppTheme, spacing } from '../../theme';
 import { RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatRoom'>;
@@ -94,6 +97,7 @@ function getSelectedAsset(assets?: Asset[]): Asset | null {
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const { roomId } = route.params;
   const { user } = useAuth();
+  const { theme } = useAppTheme();
   const {
     getRoomById,
     getRecentMessages,
@@ -103,6 +107,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     sendMessage,
     sendImageMessage,
   } = useChat();
+  const styles = createStyles(theme);
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -112,6 +117,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const [isSending, setIsSending] = useState<boolean>(false);
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
   const [hasMore, setHasMore] = useState<boolean>(false);
+  const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
 
   const loadOlderMessages = useCallback(async (): Promise<void> => {
     if (isLoading || isLoadingMore || !hasMore || nextCursor === undefined) {
@@ -424,11 +430,16 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           </View>
 
           {item.type === 'image' && item.imageUrl ? (
-            <Image
-              source={{ uri: item.imageUrl }}
-              style={styles.messageImage}
-              resizeMode="contain"
-            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setSelectedImageUrl(item.imageUrl ?? null)}
+            >
+              <Image
+                source={{ uri: item.imageUrl }}
+                style={styles.messageImage}
+                resizeMode="contain"
+              />
+            </Pressable>
           ) : null}
 
           {item.text ? (
@@ -488,9 +499,16 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
               <ActivityIndicator size="small" />
             </View>
           ) : hasMore ? (
-            <View style={styles.paginationPrompt}>
-              <Text style={styles.paginationPromptText}>Scroll up for more</Text>
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void loadOlderMessages()}
+              style={({ pressed }) => [
+                styles.paginationButton,
+                pressed ? styles.paginationButtonPressed : null,
+              ]}
+            >
+              <Text style={styles.paginationButtonText}>Load older messages</Text>
+            </Pressable>
           ) : null
         }
         ListEmptyComponent={
@@ -521,7 +539,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           value={inputText}
           onChangeText={setInputText}
           placeholder="Write a message..."
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={theme.colors.textSubtle}
           style={styles.input}
           multiline
           editable={!isSending}
@@ -542,29 +560,61 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           </Text>
         </Pressable>
       </View>
+
+      <Modal
+        animationType="fade"
+        transparent
+        visible={selectedImageUrl !== null}
+        onRequestClose={() => setSelectedImageUrl(null)}
+      >
+        <View style={styles.imageModalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setSelectedImageUrl(null)}
+            style={styles.imageModalCloseButton}
+          >
+            <Text style={styles.imageModalCloseText}>Close</Text>
+          </Pressable>
+
+          <ScrollView
+            contentContainerStyle={styles.imageModalContent}
+            maximumZoomScale={3}
+            minimumZoomScale={1}
+          >
+            {selectedImageUrl ? (
+              <Image
+                source={{ uri: selectedImageUrl }}
+                style={styles.fullScreenImage}
+                resizeMode="contain"
+              />
+            ) : null}
+          </ScrollView>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: AppTheme) {
+  return StyleSheet.create({
   container: {
-    backgroundColor: colors.background,
+    backgroundColor: theme.colors.background,
     flex: 1,
   },
   header: {
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: theme.colors.border,
     borderBottomWidth: 1,
     paddingHorizontal: spacing.lg,
     paddingVertical: 16,
   },
   roomName: {
-    color: '#111827',
+    color: theme.colors.text,
     fontSize: 24,
     fontWeight: '700',
     marginBottom: 4,
   },
   roomDescription: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -581,15 +631,15 @@ const styles = StyleSheet.create({
   },
   messageCard: {
     alignItems: 'flex-start',
-    backgroundColor: '#F9FAFB',
-    borderColor: '#E5E7EB',
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.border,
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: 'row',
     padding: 16,
   },
   avatar: {
-    backgroundColor: '#E5E7EB',
+    backgroundColor: theme.colors.surfaceMuted,
     borderRadius: 22,
     height: 44,
     marginRight: 12,
@@ -600,7 +650,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarFallbackText: {
-    color: '#374151',
+    color: theme.colors.textMuted,
     fontSize: 16,
     fontWeight: '700',
   },
@@ -614,32 +664,59 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   senderName: {
-    color: '#111827',
+    color: theme.colors.text,
     flex: 1,
     fontSize: 16,
     fontWeight: '600',
     marginRight: 12,
   },
   messageDate: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 12,
   },
   messageText: {
-    color: '#1F2937',
+    color: theme.colors.text,
     fontSize: 15,
     lineHeight: 22,
     marginTop: 10,
   },
   messageImage: {
-    backgroundColor: '#E5E7EB',
+    backgroundColor: 'transparent',
     borderRadius: 12,
     height: 220,
     width: '100%',
   },
+  imageModalOverlay: {
+    backgroundColor: theme.colors.overlay,
+    flex: 1,
+  },
+  imageModalCloseButton: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 10,
+  },
+  imageModalCloseText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  imageModalContent: {
+    alignItems: 'center',
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  fullScreenImage: {
+    height: '100%',
+    maxHeight: 720,
+    width: '100%',
+  },
   composerContainer: {
     alignItems: 'flex-end',
-    backgroundColor: '#FFFFFF',
-    borderTopColor: '#E5E7EB',
+    backgroundColor: theme.colors.surface,
+    borderTopColor: theme.colors.border,
     borderTopWidth: 1,
     flexDirection: 'row',
     paddingHorizontal: spacing.lg,
@@ -647,7 +724,7 @@ const styles = StyleSheet.create({
   },
   attachButton: {
     alignItems: 'center',
-    backgroundColor: '#E5E7EB',
+    backgroundColor: theme.colors.surfaceMuted,
     borderRadius: 12,
     height: 44,
     justifyContent: 'center',
@@ -661,17 +738,17 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   attachButtonText: {
-    color: '#111827',
+    color: theme.colors.text,
     fontSize: 24,
     fontWeight: '600',
     lineHeight: 26,
   },
   input: {
-    backgroundColor: '#F9FAFB',
-    borderColor: '#D1D5DB',
+    backgroundColor: theme.colors.surfaceMuted,
+    borderColor: theme.colors.border,
     borderRadius: 14,
     borderWidth: 1,
-    color: '#111827',
+    color: theme.colors.text,
     flex: 1,
     fontSize: 15,
     marginRight: 12,
@@ -683,39 +760,39 @@ const styles = StyleSheet.create({
   },
   sendButton: {
     alignItems: 'center',
-    backgroundColor: '#2563EB',
+    backgroundColor: theme.colors.primary,
     borderRadius: 12,
     justifyContent: 'center',
     minHeight: 44,
     paddingHorizontal: 16,
   },
   sendButtonDisabled: {
-    backgroundColor: '#93C5FD',
+    backgroundColor: theme.colors.primaryMuted,
   },
   sendButtonPressed: {
     opacity: 0.85,
   },
   sendButtonText: {
-    color: '#FFFFFF',
+    color: theme.colors.onPrimary,
     fontSize: 14,
     fontWeight: '600',
   },
   centeredContainer: {
     alignItems: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: theme.colors.background,
     flex: 1,
     justifyContent: 'center',
     padding: spacing.lg,
   },
   statusTitle: {
-    color: '#111827',
+    color: theme.colors.text,
     fontSize: 20,
     fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
   statusText: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
@@ -731,8 +808,27 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   paginationPromptText: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 13,
     fontWeight: '500',
   },
-});
+  paginationButton: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  paginationButtonPressed: {
+    opacity: 0.85,
+  },
+  paginationButtonText: {
+    color: theme.colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  });
+}

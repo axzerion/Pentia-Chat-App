@@ -16,8 +16,9 @@ import { SignedInUserBar } from '../../components/common';
 import { ROUTES } from '../../constants';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
+import { useAppTheme } from '../../contexts/ThemeContext';
 import { ChatRoom } from '../../models';
-import { colors, spacing } from '../../theme';
+import { AppTheme, spacing } from '../../theme';
 import { RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<
@@ -69,8 +70,10 @@ function getLastMessageContext(room: ChatRoom): string {
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
   const { user, signOut } = useAuth();
+  const { theme } = useAppTheme();
   const { getChatRoomsWithUnreadCounts, subscribeToChatRoomsWithUnreadCounts } =
     useChat();
+  const styles = createStyles(theme);
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -123,7 +126,7 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
 
     void loadRooms();
 
-    const unsubscribe = subscribeToChatRoomsWithUnreadCounts(
+    return subscribeToChatRoomsWithUnreadCounts(
       user.id,
       nextRooms => {
         setRooms(nextRooms);
@@ -137,8 +140,6 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
         },
       },
     );
-
-    return unsubscribe;
   }, [loadRooms, subscribeToChatRoomsWithUnreadCounts, user]);
 
   useFocusEffect(
@@ -273,9 +274,10 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: AppTheme) {
+  return StyleSheet.create({
   container: {
-    backgroundColor: colors.background,
+    backgroundColor: theme.colors.background,
     flex: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
@@ -291,13 +293,13 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   title: {
-    color: '#111827',
+    color: theme.colors.text,
     fontSize: 28,
     fontWeight: '700',
     marginBottom: 4,
   },
   subtitle: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 14,
     lineHeight: 20,
   },
@@ -311,8 +313,8 @@ const styles = StyleSheet.create({
   },
   roomRow: {
     alignItems: 'center',
-    backgroundColor: '#F9FAFB',
-    borderColor: '#E5E7EB',
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.border,
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: 'row',
@@ -321,7 +323,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   roomRowPressed: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: theme.colors.surfaceMuted,
   },
   roomContent: {
     flex: 1,
@@ -336,7 +338,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   roomName: {
-    color: '#111827',
+    color: theme.colors.text,
     fontSize: 18,
     fontWeight: '600',
     marginBottom: 6,
@@ -348,12 +350,12 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   lastMessageTime: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 12,
     marginBottom: 4,
   },
   lastMessageContext: {
-    color: '#9CA3AF',
+    color: theme.colors.textSubtle,
     fontSize: 12,
     lineHeight: 16,
     marginBottom: 6,
@@ -361,13 +363,13 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   roomDescription: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 14,
     lineHeight: 20,
   },
   unreadBadge: {
     alignItems: 'center',
-    backgroundColor: '#2563EB',
+    backgroundColor: theme.colors.danger,
     borderRadius: 999,
     justifyContent: 'center',
     minWidth: 24,
@@ -375,12 +377,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   unreadBadgeText: {
-    color: '#FFFFFF',
+    color: theme.colors.onPrimary,
     fontSize: 12,
     fontWeight: '700',
   },
   chevron: {
-    color: '#9CA3AF',
+    color: theme.colors.textSubtle,
     fontSize: 24,
     fontWeight: '600',
   },
@@ -389,20 +391,20 @@ const styles = StyleSheet.create({
   },
   centeredContainer: {
     alignItems: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: theme.colors.background,
     flex: 1,
     justifyContent: 'center',
     padding: spacing.lg,
   },
   statusTitle: {
-    color: '#111827',
+    color: theme.colors.text,
     fontSize: 20,
     fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
   statusText: {
-    color: '#6B7280',
+    color: theme.colors.textMuted,
     fontSize: 15,
     lineHeight: 22,
     marginBottom: spacing.lg,
@@ -413,8 +415,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   inlineErrorContainer: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: theme.mode === 'dark' ? '#381717' : '#FEF2F2',
+    borderColor: theme.mode === 'dark' ? '#6B2222' : '#FECACA',
     borderRadius: 12,
     borderWidth: 1,
     marginBottom: 16,
@@ -422,8 +424,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   inlineErrorText: {
-    color: '#B91C1C',
+    color: theme.colors.danger,
     fontSize: 14,
     lineHeight: 20,
   },
-});
+  });
+}

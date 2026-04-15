@@ -1,5 +1,7 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAppTheme } from '../../contexts/ThemeContext';
+import { spacing } from '../../theme';
 import { AppUser } from '../../models';
 
 interface SignedInUserBarProps {
@@ -21,38 +23,104 @@ export function SignedInUserBar({
   user,
   onSignOut,
 }: SignedInUserBarProps): React.JSX.Element {
+  const { mode, setMode, theme } = useAppTheme();
   const displayName = getDisplayName(user);
   const avatarUrl = user.avatarUrl?.trim();
 
+  const handleOpenThemeSettings = (): void => {
+    Alert.alert('Appearance', 'Choose app theme.', [
+      {
+        text: 'Light',
+        onPress: () => setMode('light'),
+      },
+      {
+        text: 'Dark',
+        onPress: () => setMode('dark'),
+      },
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+    ]);
+  };
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+        },
+      ]}
+    >
       <View style={styles.userInfo}>
         {avatarUrl ? (
           <Image source={{ uri: avatarUrl }} style={styles.avatar} />
         ) : (
-          <View style={[styles.avatar, styles.avatarFallback]}>
-            <Text style={styles.avatarFallbackText}>{getAvatarFallback(user)}</Text>
+          <View
+            style={[
+              styles.avatar,
+              styles.avatarFallback,
+              { backgroundColor: theme.colors.surfaceMuted },
+            ]}
+          >
+            <Text
+              style={[styles.avatarFallbackText, { color: theme.colors.textMuted }]}
+            >
+              {getAvatarFallback(user)}
+            </Text>
           </View>
         )}
 
         <View style={styles.textContainer}>
-          <Text style={styles.label}>Signed in as</Text>
-          <Text numberOfLines={1} style={styles.displayName}>
+          <Text style={[styles.label, { color: theme.colors.textMuted }]}>
+            Signed in as
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[styles.displayName, { color: theme.colors.text }]}
+          >
             {displayName}
           </Text>
         </View>
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={onSignOut}
-        style={({ pressed }) => [
-          styles.signOutButton,
-          pressed ? styles.signOutButtonPressed : null,
-        ]}
-      >
-        <Text style={styles.signOutButtonText}>Sign Out</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityLabel={`Open appearance settings. Current mode: ${mode}.`}
+          accessibilityRole="button"
+          onPress={handleOpenThemeSettings}
+          style={({ pressed }) => [
+            styles.settingsButton,
+            {
+              backgroundColor: theme.colors.surfaceMuted,
+              borderColor: theme.colors.border,
+            },
+            pressed ? styles.settingsButtonPressed : null,
+          ]}
+        >
+          <Text style={[styles.settingsButtonText, { color: theme.colors.text }]}>
+            ⚙
+          </Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSignOut}
+          style={({ pressed }) => [
+            styles.signOutButton,
+            { backgroundColor: theme.colors.text },
+            pressed ? styles.signOutButtonPressed : null,
+          ]}
+        >
+          <Text
+            style={[styles.signOutButtonText, { color: theme.colors.surface }]}
+          >
+            Sign Out
+          </Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -95,28 +163,44 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 10,
   },
+  actions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
   label: {
-    color: '#6B7280',
     fontSize: 12,
     marginBottom: 2,
   },
   displayName: {
-    color: '#111827',
     fontSize: 14,
     fontWeight: '600',
   },
-  signOutButton: {
-    backgroundColor: '#111827',
+  settingsButton: {
+    alignItems: 'center',
     borderRadius: 10,
-    minHeight: 36,
+    borderWidth: 1,
+    height: 36,
     justifyContent: 'center',
+    width: 36,
+  },
+  settingsButtonPressed: {
+    opacity: 0.85,
+  },
+  settingsButtonText: {
+    fontSize: 18,
+    lineHeight: 18,
+  },
+  signOutButton: {
+    borderRadius: 10,
+    justifyContent: 'center',
+    minHeight: 36,
     paddingHorizontal: 14,
   },
   signOutButtonPressed: {
     opacity: 0.85,
   },
   signOutButtonText: {
-    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '600',
   },

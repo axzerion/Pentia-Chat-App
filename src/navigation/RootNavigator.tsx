@@ -7,16 +7,28 @@ import { ChatRoomScreen } from '../screens/chat';
 import { RootStackParamList } from '../types';
 import { ROUTES } from '../constants';
 import { useAuth } from '../contexts/AuthContext';
+import { useAppTheme } from '../contexts/ThemeContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator(): React.JSX.Element {
   const { user, isLoading } = useAuth();
+  const { theme } = useAppTheme();
 
   return (
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
+        headerStyle: {
+          backgroundColor: theme.colors.surface,
+        },
+        headerTintColor: theme.colors.text,
+        headerTitleStyle: {
+          color: theme.colors.text,
+        },
+        contentStyle: {
+          backgroundColor: theme.colors.background,
+        },
       }}
     >
       {isLoading ? (
