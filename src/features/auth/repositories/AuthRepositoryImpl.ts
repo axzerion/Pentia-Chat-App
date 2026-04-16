@@ -1,5 +1,5 @@
 import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
-import { AccessToken, LoginManager } from 'react-native-fbsdk-next';
+import { AccessToken, LoginManager, Settings } from 'react-native-fbsdk-next';
 import {
   GoogleSignin,
   statusCodes,
@@ -101,6 +101,7 @@ function mapFirebaseUser(user: FirebaseAuthTypes.User): AppUser {
 export class AuthRepositoryImpl implements AuthRepository {
   constructor() {
     GoogleSignin.configure(getGoogleSignInConfiguration());
+    Settings.initializeSDK();
   }
 
   async getCurrentUser(): Promise<AppUser | null> {
@@ -192,6 +193,9 @@ export class AuthRepositoryImpl implements AuthRepository {
 
   async signInWithFacebook(): Promise<AppUser> {
     try {
+      // Reset any stale native Facebook session before starting a new login attempt.
+      LoginManager.logOut();
+
       const loginResult = await LoginManager.logInWithPermissions([
         'public_profile',
         'email',
