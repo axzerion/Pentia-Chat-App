@@ -77,6 +77,7 @@ function getLastMessageContext(room: ChatRoom): string {
   return `${senderName}: ${preview.trim()}`;
 }
 
+// Renders the chat room list and handles room entry from the overview screen.
 export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const { navigation } = props;
   const { user, signOut } = useAuth();

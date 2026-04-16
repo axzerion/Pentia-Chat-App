@@ -10,6 +10,7 @@ function mergeMessages(
   existingMessages: ChatMessage[],
   incomingMessages: ChatMessage[],
 ): ChatMessage[] {
+  // Keeps one copy per message id while preserving newest-first ordering.
   const messagesById = new Map<string, ChatMessage>();
 
   [...existingMessages, ...incomingMessages].forEach(message => {
@@ -38,6 +39,7 @@ interface UseChatMessagesParams {
   userId?: string;
 }
 
+// Loads chat room data, messages, pagination, and realtime updates for a room.
 export function useChatMessages({
   roomId,
   targetMessageId,
@@ -98,6 +100,7 @@ export function useChatMessages({
     let isMounted = true;
 
     const loadRoomData = async (): Promise<void> => {
+      // Loads the initial room snapshot and first page before realtime updates take over.
       setIsLoading(true);
 
       try {
@@ -248,6 +251,7 @@ export function useChatMessages({
     let hasAttemptedLoad = false;
 
     const ensureTargetMessageIsLoaded = async (): Promise<void> => {
+      // Walks back through older pages until the deep-linked message is present or pages run out.
       if (messages.some(message => message.id === targetMessageId)) {
         return;
       }

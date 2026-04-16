@@ -12,6 +12,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+// Exposes auth state and sign-in actions to the rest of the app.
 export function AuthProvider({
   children,
 }: PropsWithChildren): React.JSX.Element {

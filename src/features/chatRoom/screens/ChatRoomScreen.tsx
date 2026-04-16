@@ -88,6 +88,7 @@ const separatorStyles = StyleSheet.create({
   },
 });
 
+// Composes the chat room UI using the chat-room hooks and notification prompts.
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const { roomId, messageId: targetMessageId } = route.params;
   const { user } = useAuth();

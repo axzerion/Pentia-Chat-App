@@ -11,6 +11,7 @@ interface UseSendImageParams {
   userId?: string;
 }
 
+// Handles image picking state and sending image messages for a room.
 export function useSendImage({
   isSending,
   onAfterSend,

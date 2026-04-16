@@ -31,6 +31,7 @@ interface UserDeviceDocument {
 }
 
 function getNotificationBody(message: ChatMessageDocument): string {
+  // Chooses a readable fallback when the message contains only an image.
   const trimmedText = message.text?.trim();
 
   if (trimmedText) {
@@ -44,9 +45,11 @@ function getNotificationBody(message: ChatMessageDocument): string {
   return 'New message';
 }
 
+// Sends room notifications to opted-in users when new chat messages are created.
 export const notifyRoomParticipants = onDocumentCreated(
   'chatRooms/{roomId}/messages/{messageId}',
   async event => {
+    // Fans out one new chat message event to all opted-in room participants.
     const snapshot = event.data;
 
     if (!snapshot) {

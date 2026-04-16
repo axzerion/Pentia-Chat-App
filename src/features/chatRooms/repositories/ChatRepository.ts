@@ -8,6 +8,7 @@ import {
   Unsubscribe,
 } from '../../../shared/types';
 
+// Describes the chat room and messaging operations used by the UI.
 export interface ChatRepository {
   getChatRooms(): Promise<ChatRoom[]>;
   getChatRoomsWithUnreadCounts(userId: string): Promise<ChatRoom[]>;

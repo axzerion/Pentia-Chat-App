@@ -39,6 +39,7 @@ const APP_VERSION =
   (require('../../../../package.json') as { version?: string }).version ??
   undefined;
 
+// Implements Firestore-backed storage for notification preferences and device tokens.
 export class NotificationRepositoryImpl implements NotificationRepository {
   private readonly db = firestore();
 

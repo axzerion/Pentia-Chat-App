@@ -5,6 +5,7 @@ import { ChatProvider } from '../features/chatRoom';
 import { NotificationProvider } from '../features/notifications';
 import { ThemeProvider } from '../shared/theme';
 
+// Groups the global providers used across the app.
 export function AppProviders({
   children,
 }: PropsWithChildren): React.JSX.Element {

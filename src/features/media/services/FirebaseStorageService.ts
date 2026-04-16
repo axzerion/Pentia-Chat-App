@@ -5,6 +5,7 @@ function normalizeUploadUri(uri: string): string {
   return uri.startsWith('file://') ? uri.replace('file://', '') : uri;
 }
 
+// Uploads chat images to Firebase Storage and returns their public URL.
 export class FirebaseStorageService implements StorageService {
   async uploadImage(localUri: string, storagePath: string): Promise<string> {
     const localFilePath = normalizeUploadUri(localUri);

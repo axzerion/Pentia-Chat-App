@@ -1,6 +1,7 @@
 import { AppUser } from './AppUser';
 import { ISODateString } from './ISODateString';
 
+// Defines the shared chat room model.
 export interface ChatRoom {
   id: string;
   name: string;

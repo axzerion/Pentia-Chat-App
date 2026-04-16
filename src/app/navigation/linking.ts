@@ -7,6 +7,7 @@ import {
   getMessagingModule,
 } from '../../features/notifications';
 
+// Defines how deep links are converted into navigation state.
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['pentiachat://'],
   config: {

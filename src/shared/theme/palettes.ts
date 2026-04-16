@@ -20,6 +20,7 @@ export interface AppTheme {
   colors: AppThemeColors;
 }
 
+// Stores the base color palettes used by the theme system.
 export const lightTheme: AppTheme = {
   mode: 'light',
   colors: {
