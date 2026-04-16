@@ -11,6 +11,7 @@ import { useAppTheme } from '../../shared/theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+// Declares the root stack and top-level screen configuration.
 export function RootNavigator(): React.JSX.Element {
   const { user, isLoading } = useAuth();
   const { theme } = useAppTheme();

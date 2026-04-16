@@ -12,6 +12,7 @@ interface UseSendMessageParams {
   userId?: string;
 }
 
+// Handles text message submission state for a chat room.
 export function useSendMessage({
   inputText,
   isSending,

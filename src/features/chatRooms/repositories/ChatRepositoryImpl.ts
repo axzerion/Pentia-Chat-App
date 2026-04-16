@@ -136,6 +136,7 @@ function getImageStoragePath(roomId: string, messageId: string, imageUri: string
 function mapChatRoomDocument(
   snapshot: FirebaseFirestoreTypes.DocumentSnapshot<FirestoreChatRoomDocument>,
 ): ChatRoom {
+  // Maps a Firestore room document into the app's chat room model.
   const data = snapshot.data();
   const fallbackIso = new Date(0).toISOString();
   const updatedAt = toIsoDateString(data?.updatedAt, fallbackIso);
@@ -171,6 +172,7 @@ function mapChatMessageDocument(
   roomId: string,
   snapshot: FirebaseFirestoreTypes.DocumentSnapshot<FirestoreChatMessageDocument>,
 ): ChatMessage {
+  // Maps a Firestore message document into the app's shared message model.
   const data = snapshot.data();
   const fallbackIso = new Date(0).toISOString();
   const createdAt = toIsoDateString(data?.createdAt, fallbackIso);
@@ -195,10 +197,12 @@ function mapChatMessageDocument(
   };
 }
 
+// Implements Firestore-backed chat room queries, messaging, and unread tracking.
 export class ChatRepositoryImpl implements ChatRepository {
   private readonly db = firestore();
 
   private async hydrateLastMessageSenderName(room: ChatRoom): Promise<ChatRoom> {
+    // Backfills sender names for older room documents that do not store the summary yet.
     if (room.lastMessageSenderName || !room.lastMessageAt) {
       return room;
     }
@@ -425,6 +429,7 @@ export class ChatRepositoryImpl implements ChatRepository {
   }
 
   async sendMessage(input: SendTextMessageInput): Promise<ChatMessage> {
+    // Writes both the message and the room preview in one batch to keep them consistent.
     const currentUser = await authRepository.getCurrentUser();
 
     if (currentUser === null) {
@@ -521,6 +526,7 @@ export class ChatRepositoryImpl implements ChatRepository {
   }
 
   async sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage> {
+    // Uploads the image first, then stores the message and room preview together.
     const currentUser = await authRepository.getCurrentUser();
 
     if (currentUser === null) {

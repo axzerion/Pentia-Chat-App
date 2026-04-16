@@ -1,6 +1,7 @@
 import { AppUser } from './AppUser';
 import { ISODateString } from './ISODateString';
 
+// Defines the shared chat message model.
 export interface ChatMessage {
   id: string;
   roomId: string;

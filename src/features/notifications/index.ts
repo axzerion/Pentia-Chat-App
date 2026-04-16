@@ -1,3 +1,4 @@
+// Re-exports the notifications feature public API.
 export * from './components/NotificationBanner';
 export * from './contexts/NotificationContext';
 export * from './repositories/NotificationRepository';

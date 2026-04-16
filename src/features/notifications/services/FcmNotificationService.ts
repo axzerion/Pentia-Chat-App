@@ -7,6 +7,7 @@ import {
 } from './messagingModule';
 import { NotificationService } from './NotificationService';
 
+// Wraps Firebase Messaging permission, token, and subscription APIs.
 export class FcmNotificationService implements NotificationService {
   async hasPermission(): Promise<boolean> {
     if (Platform.OS !== 'android') {

@@ -44,6 +44,7 @@ interface ChatContextValue {
 
 const ChatContext = createContext<ChatContextValue | undefined>(undefined);
 
+// Exposes chat-room data access methods through a React context.
 export function ChatProvider({
   children,
 }: PropsWithChildren): React.JSX.Element {

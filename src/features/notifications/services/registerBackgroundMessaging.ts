@@ -5,6 +5,7 @@ import {
 
 let hasRegisteredBackgroundHandler = false;
 
+// Registers the background message handler for incoming push notifications.
 export function registerBackgroundMessagingHandler(): void {
   if (hasRegisteredBackgroundHandler) {
     return;

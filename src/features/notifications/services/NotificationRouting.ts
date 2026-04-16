@@ -8,6 +8,7 @@ export interface ChatNotificationPayload {
   deepLink?: string;
 }
 
+// Builds chat-room deep links from notification payload data.
 export function buildChatRoomDeepLink(
   roomId: string,
   messageId?: string,

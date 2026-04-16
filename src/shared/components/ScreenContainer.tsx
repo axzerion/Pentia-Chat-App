@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useAppTheme } from '../theme';
 import { spacing } from '../theme';
 
+// Provides a consistent padded screen wrapper for app screens.
 export function ScreenContainer({
   children,
 }: PropsWithChildren): React.JSX.Element {

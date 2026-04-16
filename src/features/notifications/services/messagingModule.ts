@@ -5,6 +5,7 @@ type MessagingModule = typeof messagingModule;
 let cachedMessagingModule: MessagingModule | null | undefined;
 let hasLoggedMissingMessagingModule = false;
 
+// Lazily resolves the native messaging module when it is available in the build.
 export function getMessagingModule(): MessagingModule | null {
   if (cachedMessagingModule !== undefined) {
     return cachedMessagingModule;

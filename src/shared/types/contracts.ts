@@ -2,6 +2,7 @@ import { ChatMessage } from './ChatMessage';
 
 export type Unsubscribe = () => void;
 
+// Defines small shared contracts such as pagination and unsubscribe helpers.
 export interface MessagePage {
   messages: ChatMessage[];
   nextCursor?: string;

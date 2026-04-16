@@ -11,6 +11,7 @@ interface NotificationBannerProps {
   onDismiss(): void;
 }
 
+// Shows a temporary in-app banner for foreground notifications.
 export function NotificationBanner({
   title,
   body,

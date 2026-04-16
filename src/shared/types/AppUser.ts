@@ -1,5 +1,6 @@
 import { ISODateString } from './ISODateString';
 
+// Defines the shared app user model.
 export interface AppUser {
   id: string;
   displayName: string;

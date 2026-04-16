@@ -4,6 +4,7 @@ import { ScreenContainer } from '../../../shared/components';
 import { useAuth } from '../contexts/AuthContext';
 import { useAppTheme } from '../../../shared/theme';
 
+// Renders the login screen and forwards auth actions to the auth context.
 export function LoginScreen(): React.JSX.Element {
   const { signInWithFacebook, signInWithGoogle } = useAuth();
   const { theme } = useAppTheme();

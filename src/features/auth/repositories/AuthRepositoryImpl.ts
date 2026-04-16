@@ -80,6 +80,7 @@ function getGoogleSignInSetupError(): Error {
 }
 
 function mapFirebaseUser(user: FirebaseAuthTypes.User): AppUser {
+  // Normalizes Firebase auth users into the app's shared user shape.
   const timestamp = new Date().toISOString();
   const createdAt = user.metadata.creationTime
     ? new Date(user.metadata.creationTime).toISOString()
@@ -98,6 +99,7 @@ function mapFirebaseUser(user: FirebaseAuthTypes.User): AppUser {
   };
 }
 
+// Implements Firebase-backed authentication for Google and Facebook sign-in.
 export class AuthRepositoryImpl implements AuthRepository {
   constructor() {
     GoogleSignin.configure(getGoogleSignInConfiguration());

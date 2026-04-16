@@ -19,6 +19,7 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 const THEME_MODE_STORAGE_KEY = 'app_theme_mode';
 
+// Exposes the current theme and theme toggle through context.
 export function ThemeProvider({
   children,
 }: PropsWithChildren): React.JSX.Element {

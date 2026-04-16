@@ -24,6 +24,7 @@ function getNavigationTheme(theme: AppTheme) {
   };
 }
 
+// Hosts the navigation container and theme-aware navigation config.
 export function AppNavigation(): React.JSX.Element {
   const { theme } = useAppTheme();
 

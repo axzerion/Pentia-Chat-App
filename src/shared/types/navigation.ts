@@ -1,3 +1,4 @@
+// Declares the typed navigation params used by the app.
 export type RootStackParamList = {
   Splash: undefined;
   Login: undefined;

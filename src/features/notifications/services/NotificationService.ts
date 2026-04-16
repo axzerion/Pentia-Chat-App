@@ -1,6 +1,7 @@
 import { FirebaseMessagingTypes } from '@react-native-firebase/messaging';
 import { Unsubscribe } from '../../../shared/types';
 
+// Describes the push-notification service operations used by the app.
 export interface NotificationService {
   hasPermission(): Promise<boolean>;
   requestPermission(): Promise<boolean>;

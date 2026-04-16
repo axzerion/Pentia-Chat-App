@@ -33,6 +33,7 @@ const NotificationContext = createContext<NotificationContextValue | undefined>(
   undefined,
 );
 
+// Exposes notification preferences and active-room tracking to the app.
 export function NotificationProvider({
   children,
 }: PropsWithChildren): React.JSX.Element {
@@ -92,6 +93,7 @@ export function NotificationProvider({
 
   const registerCurrentDevice = useCallback(
     async (options?: { requestPermission?: boolean }): Promise<boolean> => {
+      // Persists the current device token only after permission and token checks succeed.
       if (!user) {
         console.log('[notifications] token registration skipped because user is missing');
         return false;
@@ -149,6 +151,7 @@ export function NotificationProvider({
 
   const handleForegroundMessage = useCallback(
     (message: FirebaseMessagingTypes.RemoteMessage): void => {
+      // Skips banners for the current sender and active room to avoid duplicate noise.
       if (!user || message.data?.senderId === user.id) {
         return;
       }

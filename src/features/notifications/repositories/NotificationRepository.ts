@@ -1,5 +1,6 @@
 import { AppUser, SaveDeviceTokenInput } from '../../../shared/types';
 
+// Describes the notification preference and device token operations.
 export interface NotificationRepository {
   getRoomNotificationPreference(
     userId: string,

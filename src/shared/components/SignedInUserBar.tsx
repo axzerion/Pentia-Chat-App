@@ -10,6 +10,7 @@ interface SignedInUserBarProps {
   onSignOut(): void;
 }
 
+// Shows the signed-in user summary and common auth actions.
 export function SignedInUserBar({
   user,
   onSignOut,
