@@ -1,97 +1,99 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# PentiaChatApp
 
-# Getting Started
+PentiaChatApp is a React Native chat application built with Firebase. It includes authentication, a chat room overview, realtime messaging, image messages, room-level notification preferences, push notifications, and deep linking from notifications into chat rooms.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+The project is structured to keep app wiring, feature logic, shared code, and backend notification handling clearly separated for easier review and maintenance.
 
-## Step 1: Start Metro
+## Setup And Run
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+### Prerequisites
+- Node.js `>= 22.11.0`
+- React Native Android environment configured
+- Firebase project configured for Authentication, Firestore, Storage, and Messaging
+- `android/app/google-services.json` present
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+### Install
+```bash
+npm install
+cd functions
+npm install
+cd ..
+```
 
-```sh
-# Using npm
+### Run
+```bash
 npm start
-
-# OR using Yarn
-yarn start
-```
-
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
+OR
+npm react-native (add --reset-cache if issues)
+then
 npm run android
-
-# OR using Yarn
-yarn android
 ```
 
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
+### Verification
+```bash
+npx tsc --noEmit
+npm test
 ```
 
-Then, and every time you update your native dependencies, run:
+Note: `npm test` currently needs additional Jest mocking/configuration for some native modules such as `@react-native-firebase/auth`.
 
-```sh
-bundle exec pod install
-```
+## Architecture Overview
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+### `src/app`
+Top-level app shell. This layer contains the app entrypoint, provider composition, navigation container setup, linking configuration, and root navigator.
 
-```sh
-# Using npm
-npm run ios
+### `src/features`
+Feature-oriented modules grouped by responsibility:
+- `auth`: sign-in flows and auth state
+- `chatRooms`: room list and room repository access
+- `chatRoom`: single-room messaging, pagination, and send flows
+- `notifications`: token registration, room preferences, foreground banners, and routing
+- `media`: image upload support
+- `splash`: startup/loading screen
 
-# OR using Yarn
-yarn ios
-```
+### `src/shared`
+Cross-feature building blocks such as shared components, theme, route constants, types, and small utility helpers.
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+### `functions`
+Firebase Cloud Functions used for backend notification fan-out when new chat messages are created.
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## Task Requirement Checklist
 
-## Step 3: Modify your app
+### Implemented Features
+- Splash screen during startup
+- Login screen with Firebase-backed Google and Facebook sign-in
+- Chat room overview
+- Realtime chat messages
+- Text message sending
+- Image message upload and sending
+- Push notifications for new messages
+- Deep linking from notifications into chat rooms
+- Room-level notification preferences
 
-Now that you have successfully run the app, let's make changes!
+### Code Quality And Structure
+- Feature-based project structure
+- Clear separation between `app`, `features`, `shared`, and `functions`
+- Repository/service abstractions around Firebase access
+- Smaller hooks extracted for notification and chat-room concerns
+- Shared helper for more consistent warning/error handling
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+## Firebase, Notifications And Deep Linking
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+- Firebase Authentication is used for sign-in.
+- Firestore stores users, rooms, messages, device tokens, and room notification preferences.
+- Firebase Storage stores uploaded chat images.
+- Firebase Cloud Functions send FCM notifications to opted-in room participants.
+- The app uses the `pentiachat://` deep link scheme to open chat rooms from notifications.
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+## Notes For Review
 
-## Congratulations! :tada:
+- Main mobile app code lives in `src/`.
+- Backend notification logic lives in `functions/src/index.ts`.
+- Android notifications depend on FCM availability and Android notification permission.
+- Facebook login has had first-run instability during development, so that flow is worth checking directly on device/emulator during evaluation.
 
-You've successfully run and modified your React Native App. :partying_face:
+## Known Limitations
 
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+- `npm test` currently requires additional Jest mocking/configuration for native modules such as `@react-native-firebase/auth`.
+- Facebook login has shown first-run instability during development and may still have such.
+- iOS has not been the main validation target for this project (no Mac available to test on) and support is therefore limited.
