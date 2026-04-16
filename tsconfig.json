@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": ["jest"]
   },
-  "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["**/node_modules", "**/Pods", "functions"]
+  "include": ["src", "App.tsx"],
+  "exclude": ["node_modules", "Pods", "functions"]
 }

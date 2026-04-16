@@ -1,14 +1,17 @@
 import React from 'react';
 import { StatusBar } from 'react-native';
-import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
-import { RootNavigator } from '../navigation';
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+} from '@react-navigation/native';
+import { linking, RootNavigator } from './navigation';
 import { AppProviders } from './AppProviders';
-import { AuthProvider } from '../contexts/AuthContext';
-import { ChatProvider } from '../contexts/ChatContext';
-import { NotificationProvider } from '../contexts/NotificationContext';
-import { ThemeProvider, useAppTheme } from '../contexts/ThemeContext';
-import { linking } from '../navigation/linking';
-import { AppTheme } from '../theme';
+import { AuthProvider } from '../features/auth';
+import { ChatProvider } from '../features/chatRoom';
+import { NotificationProvider } from '../features/notifications';
+import { ThemeProvider, useAppTheme } from '../shared/theme';
+import { AppTheme } from '../shared/theme';
 
 function getNavigationTheme(theme: AppTheme) {
   const baseTheme = theme.mode === 'dark' ? DarkTheme : DefaultTheme;
@@ -39,9 +42,7 @@ function AppContent(): React.JSX.Element {
         <ChatProvider>
           <NotificationProvider>
             <NavigationContainer
-              linking={linking}
-              theme={getNavigationTheme(theme)}
-            >
+              linking={linking} theme={getNavigationTheme(theme)}>
               <RootNavigator />
             </NavigationContainer>
           </NotificationProvider>
