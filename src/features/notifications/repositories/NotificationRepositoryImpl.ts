@@ -3,6 +3,7 @@ import firestore, {
   FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
 import { AppUser, SaveDeviceTokenInput } from '../../../shared/types';
+import { toErrorWithPrefix } from '../../../shared/utils/errors';
 import { NotificationRepository } from './NotificationRepository';
 
 interface FirestoreUserDocument {
@@ -38,14 +39,6 @@ const APP_VERSION =
   (require('../../../../package.json') as { version?: string }).version ??
   undefined;
 
-function toErrorMessage(prefix: string, error: unknown): Error {
-  if (error instanceof Error) {
-    return new Error(`${prefix} ${error.message}`);
-  }
-
-  return new Error(prefix);
-}
-
 export class NotificationRepositoryImpl implements NotificationRepository {
   private readonly db = firestore();
 
@@ -73,7 +66,7 @@ export class NotificationRepositoryImpl implements NotificationRepository {
 
       return typeof enabled === 'boolean' ? enabled : null;
     } catch (error) {
-      throw toErrorMessage(
+      throw toErrorWithPrefix(
         'Unable to load the room notification preference.',
         error,
       );
@@ -103,7 +96,7 @@ export class NotificationRepositoryImpl implements NotificationRepository {
         enabled,
       });
     } catch (error) {
-      throw toErrorMessage(
+      throw toErrorWithPrefix(
         'Unable to save the room notification preference.',
         error,
       );
@@ -126,7 +119,10 @@ export class NotificationRepositoryImpl implements NotificationRepository {
         { merge: true },
       );
     } catch (error) {
-      throw toErrorMessage('Unable to persist the signed-in user profile.', error);
+      throw toErrorWithPrefix(
+        'Unable to persist the signed-in user profile.',
+        error,
+      );
     }
   }
 
@@ -155,7 +151,7 @@ export class NotificationRepositoryImpl implements NotificationRepository {
         appVersion: input.appVersion ?? APP_VERSION,
       });
     } catch (error) {
-      throw toErrorMessage('Unable to save the device token.', error);
+      throw toErrorWithPrefix('Unable to save the device token.', error);
     }
   }
 
@@ -163,7 +159,7 @@ export class NotificationRepositoryImpl implements NotificationRepository {
     try {
       await this.getDeviceDocument(userId, deviceId).delete();
     } catch (error) {
-      throw toErrorMessage('Unable to remove the device token.', error);
+      throw toErrorWithPrefix('Unable to remove the device token.', error);
     }
   }
 

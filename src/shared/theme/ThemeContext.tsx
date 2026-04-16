@@ -7,6 +7,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { warnWithError } from '../utils/errors';
 import { AppTheme, darkTheme, lightTheme, ThemeMode } from './palettes';
 
 interface ThemeContextValue {
@@ -38,12 +39,12 @@ export function ThemeProvider({
           setMode(storedMode);
         }
       } catch (error) {
-        console.warn('Unable to load saved theme mode', error);
+        warnWithError('Unable to load saved theme mode', error);
       }
     };
 
     loadStoredMode().catch(error => {
-      console.warn('Unable to initialize theme mode', error);
+      warnWithError('Unable to initialize theme mode', error);
     });
 
     return () => {
@@ -53,7 +54,7 @@ export function ThemeProvider({
 
   useEffect(() => {
     AsyncStorage.setItem(THEME_MODE_STORAGE_KEY, mode).catch(error => {
-      console.warn('Unable to persist theme mode', error);
+      warnWithError('Unable to persist theme mode', error);
     });
   }, [mode]);
 

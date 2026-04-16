@@ -10,6 +10,7 @@ import {
   SubscriptionOptions,
   Unsubscribe,
 } from '../../../shared/types';
+import { toErrorWithPrefix } from '../../../shared/utils/errors';
 import { firebaseStorageService } from '../../media';
 import { authRepository } from '../../auth';
 import { ChatRepository } from './ChatRepository';
@@ -59,14 +60,6 @@ const DEFAULT_MESSAGES_LIMIT = 50;
 firestore().settings({
   ignoreUndefinedProperties: true,
 });
-
-function toErrorMessage(prefix: string, error: unknown): Error {
-  if (error instanceof Error) {
-    return new Error(`${prefix} ${error.message}`);
-  }
-
-  return new Error(prefix);
-}
 
 function toIsoDateString(
   value: FirestoreTimestamp,
@@ -242,7 +235,7 @@ export class ChatRepositoryImpl implements ChatRepository {
         .map(documentSnapshot => mapChatRoomDocument(documentSnapshot))
         .sort(compareRoomsByLastMessage);
     } catch (error) {
-      throw toErrorMessage('Unable to load chat rooms.', error);
+      throw toErrorWithPrefix('Unable to load chat rooms.', error);
     }
   }
 
@@ -263,7 +256,7 @@ export class ChatRepositoryImpl implements ChatRepository {
         }),
       );
     } catch (error) {
-      throw toErrorMessage('Unable to load chat rooms with unread counts.', error);
+      throw toErrorWithPrefix('Unable to load chat rooms with unread counts.', error);
     }
   }
 
@@ -286,7 +279,7 @@ export class ChatRepositoryImpl implements ChatRepository {
 
       return toIsoDateString(lastReadAt, new Date(0).toISOString());
     } catch (error) {
-      throw toErrorMessage('Unable to load room read state.', error);
+      throw toErrorWithPrefix('Unable to load room read state.', error);
     }
   }
 
@@ -299,7 +292,7 @@ export class ChatRepositoryImpl implements ChatRepository {
         { merge: true },
       );
     } catch (error) {
-      throw toErrorMessage('Unable to mark room as read.', error);
+      throw toErrorWithPrefix('Unable to mark room as read.', error);
     }
   }
 
@@ -324,7 +317,7 @@ export class ChatRepositoryImpl implements ChatRepository {
 
       return unreadSnapshot.size;
     } catch (error) {
-      throw toErrorMessage('Unable to load unread count.', error);
+      throw toErrorWithPrefix('Unable to load unread count.', error);
     }
   }
 
@@ -343,7 +336,9 @@ export class ChatRepositoryImpl implements ChatRepository {
           listener(rooms);
         },
         error => {
-          options?.onError?.(toErrorMessage('Unable to subscribe to chat rooms.', error));
+          options?.onError?.(
+            toErrorWithPrefix('Unable to subscribe to chat rooms.', error),
+          );
         },
       );
   }
@@ -358,7 +353,7 @@ export class ChatRepositoryImpl implements ChatRepository {
 
       return snapshot.exists() ? mapChatRoomDocument(snapshot) : null;
     } catch (error) {
-      throw toErrorMessage('Unable to open chat room.', error);
+      throw toErrorWithPrefix('Unable to open chat room.', error);
     }
   }
 
@@ -388,7 +383,7 @@ export class ChatRepositoryImpl implements ChatRepository {
         nextCursor,
       };
     } catch (error) {
-      throw toErrorMessage('Unable to load recent messages.', error);
+      throw toErrorWithPrefix('Unable to load recent messages.', error);
     }
   }
 
@@ -433,7 +428,7 @@ export class ChatRepositoryImpl implements ChatRepository {
         nextCursor,
       };
     } catch (error) {
-      throw toErrorMessage('Unable to load older messages.', error);
+      throw toErrorWithPrefix('Unable to load older messages.', error);
     }
   }
 
@@ -513,7 +508,7 @@ export class ChatRepositoryImpl implements ChatRepository {
 
       return mapChatMessageDocument(input.roomId, savedMessageSnapshot);
     } catch (error) {
-      throw toErrorMessage('Unable to send message.', error);
+      throw toErrorWithPrefix('Unable to send message.', error);
     }
   }
 
@@ -530,7 +525,7 @@ export class ChatRepositoryImpl implements ChatRepository {
 
       return !snapshot.empty;
     } catch (error) {
-      throw toErrorMessage(
+      throw toErrorWithPrefix(
         'Unable to determine room notification prompt state.',
         error,
       );
@@ -631,7 +626,7 @@ export class ChatRepositoryImpl implements ChatRepository {
 
       return mapChatMessageDocument(input.roomId, savedMessageSnapshot);
     } catch (error) {
-      throw toErrorMessage('Unable to send image message.', error);
+      throw toErrorWithPrefix('Unable to send image message.', error);
     }
   }
 
@@ -652,7 +647,9 @@ export class ChatRepositoryImpl implements ChatRepository {
           );
         },
         error => {
-          options?.onError?.(toErrorMessage('Unable to subscribe to messages.', error));
+          options?.onError?.(
+            toErrorWithPrefix('Unable to subscribe to messages.', error),
+          );
         },
       );
   }

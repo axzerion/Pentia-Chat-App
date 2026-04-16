@@ -12,6 +12,7 @@ import React, {
 import { Alert, Linking } from 'react-native';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { useAuth } from '../../auth';
+import { warnWithError } from '../../../shared/utils/errors';
 import { notificationRepository } from '../repositories/NotificationRepositoryImpl';
 import { fcmNotificationService } from '../services/FcmNotificationService';
 import { getDeepLinkFromNotificationData } from '../services/NotificationRouting';
@@ -271,7 +272,7 @@ export function NotificationProvider({
         currentRegistration.deviceId,
       )
       .catch(error => {
-        console.warn('Unable to remove the saved device token.', error);
+        warnWithError('Unable to remove the saved device token.', error);
       });
   }, [dismissForegroundBanner, user]);
 
@@ -299,7 +300,7 @@ export function NotificationProvider({
             }),
           )
           .catch(error => {
-            console.warn('Unable to persist refreshed FCM token.', error);
+            warnWithError('Unable to persist refreshed FCM token.', error);
           });
       });
     const unsubscribeForegroundMessages =
@@ -312,7 +313,7 @@ export function NotificationProvider({
         return;
       }
 
-      console.warn(
+      warnWithError(
         'Unable to initialize push notification registration for this user.',
         error,
       );
@@ -350,7 +351,7 @@ export function NotificationProvider({
           onPress={() => {
             dismissForegroundBanner();
             Linking.openURL(foregroundBanner.url).catch(error => {
-              console.warn('Unable to open the notification deep link.', error);
+              warnWithError('Unable to open the notification deep link.', error);
             });
           }}
         />

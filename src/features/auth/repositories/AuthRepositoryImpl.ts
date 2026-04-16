@@ -5,6 +5,7 @@ import {
   statusCodes,
 } from '@react-native-google-signin/google-signin';
 import { AppUser, Unsubscribe } from '../../../shared/types';
+import { warnWithError } from '../../../shared/utils/errors';
 import { notificationRepository } from '../../notifications';
 import { AuthRepository } from './AuthRepository';
 
@@ -114,7 +115,7 @@ export class AuthRepositoryImpl implements AuthRepository {
 
       if (mappedUser) {
         notificationRepository.saveUserProfile(mappedUser).catch(error => {
-          console.warn('Unable to persist the signed-in user profile.', error);
+          warnWithError('Unable to persist the signed-in user profile.', error);
         });
       }
 
