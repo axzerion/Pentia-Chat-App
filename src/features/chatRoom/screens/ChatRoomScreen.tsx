@@ -39,6 +39,7 @@ import {
   RootStackParamList,
 } from '../../../shared/types';
 import { AppTheme, spacing } from '../../../shared/theme';
+import { warnWithError } from '../../../shared/utils/errors';
 import { getUserAvatarFallback } from '../../../shared/utils/userDisplay';
 import { useChatMessages } from '../hooks/useChatMessages';
 import { useSendImage } from '../hooks/useSendImage';
@@ -322,7 +323,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         text: 'Camera',
         onPress: () => {
           handleTakePhoto().catch((error: unknown) => {
-            console.warn('Unable to launch the camera flow.', error);
+            warnWithError('Unable to launch the camera flow.', error);
           });
         },
       },
@@ -330,7 +331,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         text: 'Gallery',
         onPress: () => {
           handleChooseFromGallery().catch((error: unknown) => {
-            console.warn('Unable to launch the gallery flow.', error);
+            warnWithError('Unable to launch the gallery flow.', error);
           });
         },
       },
@@ -345,13 +346,13 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
   const handleLoadOlderMessagesPress = useCallback((): void => {
     loadOlderMessages().catch((error: unknown) => {
-      console.warn('Unable to load older chat messages.', error);
+      warnWithError('Unable to load older chat messages.', error);
     });
   }, [loadOlderMessages]);
 
   const handleSendMessagePress = useCallback((): void => {
     handleSendMessage().catch((error: unknown) => {
-      console.warn('Unable to trigger message sending.', error);
+      warnWithError('Unable to trigger message sending.', error);
     });
   }, [handleSendMessage]);
 

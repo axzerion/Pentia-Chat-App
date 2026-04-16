@@ -19,6 +19,7 @@ import { useChat } from '../../chatRoom/contexts/ChatContext';
 import { useAppTheme } from '../../../shared/theme/ThemeContext';
 import { ChatRoom, RootStackParamList } from '../../../shared/types';
 import { AppTheme, spacing } from '../../../shared/theme';
+import { warnWithError } from '../../../shared/utils/errors';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -129,7 +130,7 @@ export function ChatRoomsScreen(props: Props): React.JSX.Element {
   const loadRoomsSafely = useCallback(
     (options?: { isRefresh?: boolean }): void => {
       loadRooms(options).catch(error => {
-        console.warn('Unable to load chat rooms.', error);
+        warnWithError('Unable to load chat rooms.', error);
       });
     },
     [loadRooms],

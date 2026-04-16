@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { useChat } from '../contexts/ChatContext';
 import { ChatMessage, ChatRoom } from '../../../shared/types';
+import { warnWithError } from '../../../shared/utils/errors.ts';
 
 const MESSAGES_PAGE_SIZE = 50;
 
@@ -152,7 +153,7 @@ export function useChatMessages({
     };
 
     loadRoomData().catch((error: unknown) => {
-      console.warn('Unable to initialize the chat room.', error);
+      warnWithError('Unable to initialize the chat room.', error);
     });
 
     const unsubscribe = subscribeToMessages(
@@ -164,7 +165,7 @@ export function useChatMessages({
 
         if (userId !== undefined) {
           markRoomAsRead(userId, roomId).catch((error: unknown) => {
-            console.warn('Unable to mark the room as read.', error);
+            warnWithError('Unable to mark the room as read.', error);
           });
         }
 
@@ -282,7 +283,7 @@ export function useChatMessages({
             return;
           }
         } catch (error) {
-          console.warn('Unable to load the target chat message.', error);
+          warnWithError('Unable to load the target chat message.', error);
           return;
         } finally {
           if (!isCancelled) {
@@ -294,7 +295,7 @@ export function useChatMessages({
 
     if (!hasAttemptedLoad) {
       ensureTargetMessageIsLoaded().catch((error: unknown) => {
-        console.warn('Unable to load the target chat message.', error);
+        warnWithError('Unable to load the target chat message.', error);
       });
     }
 
