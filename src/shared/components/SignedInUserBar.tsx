@@ -3,20 +3,11 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../theme';
 import { spacing } from '../theme';
 import { AppUser } from '../types';
+import { getUserAvatarFallback, getUserDisplayName } from '../utils/userDisplay';
 
 interface SignedInUserBarProps {
   user: AppUser;
   onSignOut(): void;
-}
-
-function getDisplayName(user: AppUser): string {
-  const trimmedName = user.displayName.trim();
-
-  return trimmedName.length > 0 ? trimmedName : 'Signed in';
-}
-
-function getAvatarFallback(user: AppUser): string {
-  return getDisplayName(user).charAt(0).toUpperCase() || '?';
 }
 
 export function SignedInUserBar({
@@ -24,7 +15,7 @@ export function SignedInUserBar({
   onSignOut,
 }: SignedInUserBarProps): React.JSX.Element {
   const { mode, setMode, theme } = useAppTheme();
-  const displayName = getDisplayName(user);
+  const displayName = getUserDisplayName(user);
   const avatarUrl = user.avatarUrl?.trim();
 
   const handleOpenThemeSettings = (): void => {
@@ -68,7 +59,7 @@ export function SignedInUserBar({
             <Text
               style={[styles.avatarFallbackText, { color: theme.colors.textMuted }]}
             >
-              {getAvatarFallback(user)}
+              {getUserAvatarFallback(user)}
             </Text>
           </View>
         )}

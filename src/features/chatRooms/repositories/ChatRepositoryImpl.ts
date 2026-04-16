@@ -343,11 +343,7 @@ export class ChatRepositoryImpl implements ChatRepository {
       );
   }
 
-  async getRooms(): Promise<ChatRoom[]> {
-    return this.getChatRooms();
-  }
-
-  async openRoom(roomId: string): Promise<ChatRoom | null> {
+  async getRoomById(roomId: string): Promise<ChatRoom | null> {
     try {
       const snapshot = await this.getChatRoomsCollection().doc(roomId).get();
 
@@ -355,10 +351,6 @@ export class ChatRepositoryImpl implements ChatRepository {
     } catch (error) {
       throw toErrorWithPrefix('Unable to open chat room.', error);
     }
-  }
-
-  async getRoomById(roomId: string): Promise<ChatRoom | null> {
-    return this.openRoom(roomId);
   }
 
   async getRecentMessages(
@@ -512,10 +504,6 @@ export class ChatRepositoryImpl implements ChatRepository {
     }
   }
 
-  async sendTextMessage(input: SendTextMessageInput): Promise<ChatMessage> {
-    return this.sendMessage(input);
-  }
-
   async hasUserSentMessageInRoom(userId: string, roomId: string): Promise<boolean> {
     try {
       const snapshot = await this.getMessagesCollection(roomId)
@@ -652,20 +640,6 @@ export class ChatRepositoryImpl implements ChatRepository {
           );
         },
       );
-  }
-
-  subscribeToRoomMessages(
-    roomId: string,
-    listener: (messages: ChatMessage[]) => void,
-    options?: SubscriptionOptions,
-  ): Unsubscribe {
-    return this.subscribeToMessages(roomId, listener, options);
-  }
-
-  async isSubscribedToRoomNotifications(roomId: string): Promise<boolean> {
-    const room = await this.openRoom(roomId);
-
-    return room !== null;
   }
 
   private getChatRoomsCollection() {
