@@ -361,6 +361,10 @@ export class ChatRepositoryImpl implements ChatRepository {
     }
   }
 
+  async getRoomById(roomId: string): Promise<ChatRoom | null> {
+    return this.openRoom(roomId);
+  }
+
   async getRecentMessages(
     roomId: string,
     limit: number = DEFAULT_MESSAGES_LIMIT,
@@ -514,6 +518,22 @@ export class ChatRepositoryImpl implements ChatRepository {
 
   async sendTextMessage(input: SendTextMessageInput): Promise<ChatMessage> {
     return this.sendMessage(input);
+  }
+
+  async hasUserSentMessageInRoom(userId: string, roomId: string): Promise<boolean> {
+    try {
+      const snapshot = await this.getMessagesCollection(roomId)
+        .where('senderId', '==', userId)
+        .limit(1)
+        .get();
+
+      return !snapshot.empty;
+    } catch (error) {
+      throw toErrorMessage(
+        'Unable to determine room notification prompt state.',
+        error,
+      );
+    }
   }
 
   async sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage> {

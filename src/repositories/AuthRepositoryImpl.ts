@@ -6,6 +6,7 @@ import {
 } from '@react-native-google-signin/google-signin';
 import { AppUser } from '../models';
 import { Unsubscribe } from '../types';
+import { notificationRepository } from './NotificationRepositoryImpl';
 import { AuthRepository } from './AuthRepository';
 
 interface GoogleServicesOAuthClient {
@@ -110,7 +111,15 @@ export class AuthRepositoryImpl implements AuthRepository {
 
   subscribeToAuthState(listener: (user: AppUser | null) => void): Unsubscribe {
     return auth().onAuthStateChanged(user => {
-      listener(user ? mapFirebaseUser(user) : null);
+      const mappedUser = user ? mapFirebaseUser(user) : null;
+
+      if (mappedUser) {
+        notificationRepository.saveUserProfile(mappedUser).catch(error => {
+          console.warn('Unable to persist the signed-in user profile.', error);
+        });
+      }
+
+      listener(mappedUser);
     });
   }
 
@@ -140,8 +149,11 @@ export class AuthRepositoryImpl implements AuthRepository {
 
       const googleCredential = auth.GoogleAuthProvider.credential(idToken);
       const userCredential = await auth().signInWithCredential(googleCredential);
+      const signedInUser = mapFirebaseUser(userCredential.user);
 
-      return mapFirebaseUser(userCredential.user);
+      await notificationRepository.saveUserProfile(signedInUser);
+
+      return signedInUser;
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -203,8 +215,11 @@ export class AuthRepositoryImpl implements AuthRepository {
       const userCredential = await auth().signInWithCredential(
         facebookCredential,
       );
+      const signedInUser = mapFirebaseUser(userCredential.user);
 
-      return mapFirebaseUser(userCredential.user);
+      await notificationRepository.saveUserProfile(signedInUser);
+
+      return signedInUser;
     } catch (error) {
       if (error instanceof Error) {
         throw error;

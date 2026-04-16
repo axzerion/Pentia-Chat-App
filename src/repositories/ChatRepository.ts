@@ -19,6 +19,7 @@ export interface ChatRepository {
   ): Unsubscribe;
   getRooms(): Promise<ChatRoom[]>;
   openRoom(roomId: string): Promise<ChatRoom | null>;
+  getRoomById(roomId: string): Promise<ChatRoom | null>;
   getRecentMessages(roomId: string, limit?: number): Promise<MessagePage>;
   getOlderMessages(
     roomId: string,
@@ -28,6 +29,7 @@ export interface ChatRepository {
   sendMessage(input: SendTextMessageInput): Promise<ChatMessage>;
   sendTextMessage(input: SendTextMessageInput): Promise<ChatMessage>;
   sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage>;
+  hasUserSentMessageInRoom(userId: string, roomId: string): Promise<boolean>;
   subscribeToMessages(
     roomId: string,
     listener: (messages: ChatMessage[]) => void,

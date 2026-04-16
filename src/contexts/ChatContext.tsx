@@ -38,6 +38,7 @@ interface ChatContextValue {
   ): Unsubscribe;
   sendMessage(input: SendTextMessageInput): Promise<ChatMessage>;
   sendImageMessage(input: SendImageMessageInput): Promise<ChatMessage>;
+  hasUserSentMessageInRoom(userId: string, roomId: string): Promise<boolean>;
 }
 
 const ChatContext = createContext<ChatContextValue | undefined>(undefined);
@@ -71,7 +72,7 @@ export function ChatProvider({
     getUnreadCount: (userId, roomId) => chatRepository.getUnreadCount(userId, roomId),
     subscribeToChatRooms: (listener, options) =>
       chatRepository.subscribeToChatRooms(listener, options),
-    getRoomById: roomId => chatRepository.openRoom(roomId),
+    getRoomById: roomId => chatRepository.getRoomById(roomId),
     getRecentMessages: (roomId, limit) =>
       chatRepository.getRecentMessages(roomId, limit),
     getOlderMessages: (roomId, cursor, limit) =>
@@ -80,6 +81,8 @@ export function ChatProvider({
       chatRepository.subscribeToMessages(roomId, listener, options),
     sendMessage: input => chatRepository.sendMessage(input),
     sendImageMessage: input => chatRepository.sendImageMessage(input),
+    hasUserSentMessageInRoom: (userId, roomId) =>
+      chatRepository.hasUserSentMessageInRoom(userId, roomId),
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

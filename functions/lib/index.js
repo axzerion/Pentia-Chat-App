@@ -1,146 +1,156 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendRoomMessageNotifications = void 0;
-const admin = __importStar(require("firebase-admin"));
-const firestore_1 = require("firebase-functions/v2/firestore");
-admin.initializeApp();
-const db = admin.firestore();
-exports.sendRoomMessageNotifications = (0, firestore_1.onDocumentCreated)('chatRooms/{roomId}/messages/{messageId}', async (event) => {
-    const roomId = event.params.roomId;
+exports.notifyRoomParticipants = void 0;
+const app_1 = require("firebase-admin/app");
+const firestore_1 = require("firebase-admin/firestore");
+const messaging_1 = require("firebase-admin/messaging");
+const firebase_functions_1 = require("firebase-functions");
+const firestore_2 = require("firebase-functions/v2/firestore");
+(0, app_1.initializeApp)();
+const db = (0, firestore_1.getFirestore)();
+const messaging = (0, messaging_1.getMessaging)();
+const USER_DEVICES_SUBCOLLECTION = 'devices';
+const ROOM_NOTIFICATION_PREFERENCES_SUBCOLLECTION = 'notificationPreferences';
+const CHAT_MESSAGE_OPEN_ACTION = 'PENTIA_CHAT_OPEN_ROOM';
+function getNotificationBody(message) {
+    const trimmedText = message.text?.trim();
+    if (trimmedText) {
+        return trimmedText;
+    }
+    if (message.type === 'image' || message.imageUrl) {
+        return 'Sent a photo';
+    }
+    return 'New message';
+}
+exports.notifyRoomParticipants = (0, firestore_2.onDocumentCreated)('chatRooms/{roomId}/messages/{messageId}', async (event) => {
     const snapshot = event.data;
     if (!snapshot) {
+        firebase_functions_1.logger.warn('Message creation trigger ran without snapshot data.');
         return;
     }
+    const roomId = event.params.roomId;
+    const messageId = event.params.messageId;
     const message = snapshot.data();
-    const senderId = message.senderId;
+    const senderId = message.senderId?.trim();
     if (!senderId) {
+        firebase_functions_1.logger.warn('Skipping notification fan-out because senderId was missing.', {
+            roomId,
+            messageId,
+        });
         return;
     }
-    const roomSnapshot = await db.collection('chatRooms').doc(roomId).get();
-    const roomName = typeof roomSnapshot.get('name') === 'string'
-        ? roomSnapshot.get('name')
-        : 'Chat Room';
-    const preferenceSnapshots = await db
-        .collectionGroup('roomNotificationPrefs')
-        .where('roomId', '==', roomId)
-        .get();
-    const recipientUserIds = Array.from(new Set(preferenceSnapshots.docs
-        .map(doc => doc.data())
-        .filter(pref => pref.enabled === true && pref.userId && pref.userId !== senderId)
-        .map(pref => pref.userId)));
-    if (recipientUserIds.length === 0) {
+    const [roomSnapshot, preferenceSnapshots] = await Promise.all([
+        db.collection('chatRooms').doc(roomId).get(),
+        db
+            .collection('chatRooms')
+            .doc(roomId)
+            .collection(ROOM_NOTIFICATION_PREFERENCES_SUBCOLLECTION)
+            .where('enabled', '==', true)
+            .get(),
+    ]);
+    const targetUserIds = preferenceSnapshots.docs
+        .map(documentSnapshot => {
+        const data = documentSnapshot.data();
+        return data.userId ?? documentSnapshot.id;
+    })
+        .filter(userId => typeof userId === 'string' && userId.length > 0)
+        .filter(userId => userId !== senderId);
+    if (targetUserIds.length === 0) {
+        firebase_functions_1.logger.info('No opted-in recipients found for chat room notification.', {
+            roomId,
+            messageId,
+        });
         return;
     }
-    const tokenEntries = await Promise.all(recipientUserIds.map(async (userId) => {
-        const devicesSnapshot = await db
-            .collection('users')
-            .doc(userId)
-            .collection('devices')
-            .get();
-        return devicesSnapshot.docs.map(doc => ({
-            token: doc.get('token'),
-            docRef: doc.ref,
-        }));
-    }));
-    const deviceTokens = tokenEntries.flat().filter(item => item.token);
-    if (deviceTokens.length === 0) {
+    const deviceSnapshots = await Promise.all(targetUserIds.map(userId => db
+        .collection('users')
+        .doc(userId)
+        .collection(USER_DEVICES_SUBCOLLECTION)
+        .get()));
+    const tokenDocuments = deviceSnapshots.flatMap(deviceSnapshot => deviceSnapshot.docs);
+    const tokens = tokenDocuments
+        .map(documentSnapshot => {
+        const data = documentSnapshot.data();
+        return {
+            token: data.token?.trim(),
+            ref: documentSnapshot.ref,
+        };
+    })
+        .filter((tokenEntry) => {
+        return typeof tokenEntry.token === 'string' && tokenEntry.token.length > 0;
+    });
+    if (tokens.length === 0) {
+        firebase_functions_1.logger.info('No device tokens found for opted-in recipients.', {
+            roomId,
+            messageId,
+            targetUserIds,
+        });
         return;
     }
-    const bodyText = typeof message.text === 'string' && message.text.trim().length > 0
-        ? `${message.senderName ?? 'Someone'}: ${message.text.trim()}`
-        : `${message.senderName ?? 'Someone'} sent a message`;
-    const response = await admin.messaging().sendEachForMulticast({
-        tokens: deviceTokens.map(item => item.token),
+    const roomName = (typeof roomSnapshot.get('name') === 'string' && roomSnapshot.get('name')) ||
+        'Chat room';
+    const senderName = message.senderName?.trim() || 'Someone';
+    const notificationBody = getNotificationBody(message);
+    const notificationTitle = roomName;
+    const notificationText = `${senderName}: ${notificationBody}`;
+    const deepLink = `pentiachat://room/${encodeURIComponent(roomId)}?messageId=${encodeURIComponent(messageId)}`;
+    const response = await messaging.sendEachForMulticast({
+        tokens: tokens.map(tokenEntry => tokenEntry.token),
         notification: {
-            title: roomName,
-            body: bodyText,
+            title: notificationTitle,
+            body: notificationText,
         },
         data: {
-            roomId,
-            deepLink: `pentiachat://room/${roomId}`,
             type: 'chat_message',
+            roomId,
+            messageId,
+            senderId,
+            title: notificationTitle,
+            body: notificationText,
+            deepLink,
         },
         android: {
             priority: 'high',
             notification: {
-                channelId: 'chat-messages',
-                sound: 'default',
-                defaultSound: true,
-                defaultVibrateTimings: true,
-            },
-        },
-        apns: {
-            payload: {
-                aps: {
-                    sound: 'default',
-                    badge: 1,
-                },
+                clickAction: CHAT_MESSAGE_OPEN_ACTION,
+                channelId: 'chat_messages',
             },
         },
     });
-    console.log('FCM multicast result', {
-        roomId,
-        requestedCount: deviceTokens.length,
-        successCount: response.successCount,
-        failureCount: response.failureCount,
-    });
-    response.responses.forEach((result, index) => {
-        if (result.success) {
-            console.log('FCM sent', {
-                token: deviceTokens[index]?.token,
-                messageId: result.messageId,
-            });
-            return;
-        }
-        console.error('FCM send failed', {
-            token: deviceTokens[index]?.token,
-            errorCode: result.error?.code,
-            errorMessage: result.error?.message,
+    if (response.failureCount === 0) {
+        firebase_functions_1.logger.info('Sent chat room notification.', {
+            roomId,
+            messageId,
+            recipientCount: response.successCount,
         });
-    });
-    const invalidCodes = new Set([
-        'messaging/invalid-registration-token',
-        'messaging/registration-token-not-registered',
-    ]);
-    await Promise.all(response.responses.map(async (result, index) => {
-        if (!result.success &&
-            result.error &&
-            invalidCodes.has(result.error.code)) {
-            await deviceTokens[index]?.docRef.delete();
+        return;
+    }
+    const invalidTokenRefs = response.responses
+        .map((sendResponse, index) => {
+        if (sendResponse.success) {
+            return null;
         }
-    }));
+        const errorCode = sendResponse.error?.code;
+        if (errorCode === 'messaging/invalid-registration-token' ||
+            errorCode === 'messaging/registration-token-not-registered') {
+            return tokens[index]?.ref ?? null;
+        }
+        firebase_functions_1.logger.error('Failed to send chat notification to device token.', {
+            roomId,
+            messageId,
+            errorCode,
+            errorMessage: sendResponse.error?.message,
+        });
+        return null;
+    })
+        .filter((value) => value !== null);
+    if (invalidTokenRefs.length > 0) {
+        await Promise.all(invalidTokenRefs.map(documentRef => documentRef.delete()));
+        firebase_functions_1.logger.info('Removed invalid device tokens after FCM send failure.', {
+            roomId,
+            messageId,
+            removedTokenCount: invalidTokenRefs.length,
+        });
+    }
 });
 //# sourceMappingURL=index.js.map

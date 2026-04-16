@@ -21,3 +21,9 @@ export interface SendImageMessageInput {
   imageUri: string;
   text?: string;
 }
+
+export interface SaveDeviceTokenInput {
+  deviceId: string;
+  token: string;
+  appVersion?: string;
+}

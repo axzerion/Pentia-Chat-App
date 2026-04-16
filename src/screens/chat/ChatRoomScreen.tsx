@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,6 +16,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   Asset,
@@ -26,6 +27,7 @@ import {
 } from 'react-native-image-picker';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat } from '../../contexts/ChatContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
 import { ChatMessage, ChatRoom } from '../../models';
 import { AppTheme, spacing } from '../../theme';
@@ -94,10 +96,25 @@ function getSelectedAsset(assets?: Asset[]): Asset | null {
   return asset;
 }
 
+function MessageListSeparator(): React.JSX.Element {
+  return <View style={separatorStyles.separator} />;
+}
+
+const separatorStyles = StyleSheet.create({
+  separator: {
+    height: 12,
+  },
+});
+
 export function ChatRoomScreen({ route }: Props): React.JSX.Element {
-  const { roomId } = route.params;
+  const { roomId, messageId: targetMessageId } = route.params;
   const { user } = useAuth();
   const { theme } = useAppTheme();
+  const {
+    setActiveRoom,
+    shouldPromptForRoomNotifications,
+    setRoomNotificationsEnabled,
+  } = useNotifications();
   const {
     getRoomById,
     getRecentMessages,
@@ -118,6 +135,104 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(
+    targetMessageId ?? null,
+  );
+  const messageListRef = useRef<FlatList<ChatMessage>>(null);
+  const targetMessageLoadAttemptRef = useRef<string | null>(null);
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const targetMessageIndex = useMemo(
+    () => messages.findIndex(message => message.id === targetMessageId),
+    [messages, targetMessageId],
+  );
+
+  const handleNotificationPreferenceChange = useCallback(
+    (enabled: boolean): void => {
+      console.log('[notifications] prompt choice selected', {
+        enabled,
+        roomId,
+        userId: user?.id ?? null,
+      });
+      setRoomNotificationsEnabled(roomId, enabled).catch((error: unknown) => {
+        Alert.alert(
+          'Unable to update notifications',
+          error instanceof Error ? error.message : 'Please try again.',
+        );
+      });
+    },
+    [roomId, setRoomNotificationsEnabled, user?.id],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setActiveRoom(roomId);
+
+      return () => {
+        setActiveRoom(null);
+      };
+    }, [roomId, setActiveRoom]),
+  );
+
+  const promptForRoomNotifications = useCallback(async (): Promise<void> => {
+    if (!user) {
+      console.log('[notifications] prompt skipped because user is missing', {
+        roomId,
+      });
+      return;
+    }
+
+    console.log('[notifications] checking whether to show room prompt', {
+      roomId,
+      userId: user.id,
+    });
+    const shouldPrompt = await shouldPromptForRoomNotifications(roomId);
+    console.log('[notifications] room prompt decision resolved', {
+      roomId,
+      userId: user.id,
+      shouldPrompt,
+    });
+
+    if (!shouldPrompt) {
+      return;
+    }
+
+    console.log('[notifications] showing room notification prompt', {
+      roomId,
+      userId: user.id,
+    });
+    Alert.alert(
+      'Enable notifications for this room?',
+      'Get a push notification the next time someone else writes here.',
+      [
+        {
+          text: 'No thanks',
+          style: 'cancel',
+          onPress: () => {
+            console.log('[notifications] room notification prompt declined', {
+              roomId,
+              userId: user.id,
+            });
+            handleNotificationPreferenceChange(false);
+          },
+        },
+        {
+          text: 'Notify me',
+          onPress: () => {
+            console.log('[notifications] room notification prompt accepted', {
+              roomId,
+              userId: user.id,
+            });
+            handleNotificationPreferenceChange(true);
+          },
+        },
+      ],
+    );
+  }, [
+    handleNotificationPreferenceChange,
+    roomId,
+    shouldPromptForRoomNotifications,
+    user,
+  ]);
 
   const loadOlderMessages = useCallback(async (): Promise<void> => {
     if (isLoading || isLoadingMore || !hasMore || nextCursor === undefined) {
@@ -150,6 +265,11 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       setIsLoadingMore(false);
     }
   }, [getOlderMessages, hasMore, isLoading, isLoadingMore, nextCursor, roomId]);
+
+  useEffect(() => {
+    targetMessageLoadAttemptRef.current = null;
+    setHighlightedMessageId(targetMessageId ?? null);
+  }, [roomId, targetMessageId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -209,7 +329,9 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       }
     };
 
-    void loadRoomData();
+    loadRoomData().catch((error: unknown) => {
+      console.warn('Unable to initialize the chat room.', error);
+    });
 
     const unsubscribe = subscribeToMessages(
       roomId,
@@ -219,7 +341,9 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         }
 
         if (user !== null) {
-          void markRoomAsRead(user.id, roomId);
+          markRoomAsRead(user.id, roomId).catch((error: unknown) => {
+            console.warn('Unable to mark the room as read.', error);
+          });
         }
 
         setMessages(currentMessages => {
@@ -283,7 +407,106 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     };
   }, [getRecentMessages, getRoomById, markRoomAsRead, roomId, subscribeToMessages, user]);
 
-  const handleSendMessage = async (): Promise<void> => {
+  useEffect(() => {
+    if (
+      isLoading ||
+      !targetMessageId ||
+      targetMessageLoadAttemptRef.current === targetMessageId
+    ) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    const ensureTargetMessageIsLoaded = async (): Promise<void> => {
+      if (messages.some(message => message.id === targetMessageId)) {
+        targetMessageLoadAttemptRef.current = targetMessageId;
+        return;
+      }
+
+      let cursor = nextCursor;
+      let loadedMessages = messages;
+      targetMessageLoadAttemptRef.current = targetMessageId;
+
+      while (!isCancelled && cursor) {
+        try {
+          setIsLoadingMore(true);
+
+          const olderMessagesPage = await getOlderMessages(roomId, cursor, 50);
+
+          if (olderMessagesPage.messages.length === 0) {
+            setHasMore(false);
+            setNextCursor(undefined);
+            return;
+          }
+
+          loadedMessages = mergeMessages(olderMessagesPage.messages, loadedMessages);
+          cursor = olderMessagesPage.nextCursor;
+
+          setMessages(loadedMessages);
+          setNextCursor(cursor);
+          setHasMore(cursor !== undefined);
+
+          if (loadedMessages.some(message => message.id === targetMessageId)) {
+            return;
+          }
+        } catch (error) {
+          console.warn('Unable to load the target chat message.', error);
+          return;
+        } finally {
+          if (!isCancelled) {
+            setIsLoadingMore(false);
+          }
+        }
+      }
+    };
+
+    ensureTargetMessageIsLoaded().catch((error: unknown) => {
+      console.warn('Unable to load the target chat message.', error);
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [getOlderMessages, isLoading, messages, nextCursor, roomId, targetMessageId]);
+
+  useEffect(() => {
+    if (targetMessageId === undefined || targetMessageIndex < 0) {
+      return;
+    }
+
+    setHighlightedMessageId(targetMessageId);
+
+    if (highlightTimeoutRef.current) {
+      clearTimeout(highlightTimeoutRef.current);
+    }
+
+    const scrollToTargetMessage = (): void => {
+      messageListRef.current?.scrollToIndex({
+        animated: true,
+        index: targetMessageIndex,
+        viewPosition: 0.5,
+      });
+    };
+
+    const animationFrameHandle = requestAnimationFrame(scrollToTargetMessage);
+
+    highlightTimeoutRef.current = setTimeout(() => {
+      setHighlightedMessageId(currentMessageId =>
+        currentMessageId === targetMessageId ? null : currentMessageId,
+      );
+    }, 4000);
+
+    return () => {
+      cancelAnimationFrame(animationFrameHandle);
+
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, [targetMessageId, targetMessageIndex]);
+
+  const handleSendMessage = useCallback(async (): Promise<void> => {
     const trimmedText = inputText.trim();
 
     if (trimmedText.length === 0 || isSending) {
@@ -291,14 +514,26 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     }
 
     try {
+      console.log('[notifications] send button pressed', {
+        roomId,
+        userId: user?.id ?? null,
+        messageType: 'text',
+      });
       setIsSending(true);
 
       await sendMessage({
         roomId,
         text: trimmedText,
       });
+      console.log('[notifications] message write success', {
+        roomId,
+        userId: user?.id ?? null,
+        messageType: 'text',
+      });
 
       setInputText('');
+
+      await promptForRoomNotifications();
     } catch (error) {
       Alert.alert(
         'Unable to send message',
@@ -307,7 +542,14 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     } finally {
       setIsSending(false);
     }
-  };
+  }, [
+    inputText,
+    isSending,
+    promptForRoomNotifications,
+    roomId,
+    sendMessage,
+    user,
+  ]);
 
   const handlePickedImage = useCallback(
     async (asset: Asset | null): Promise<void> => {
@@ -316,11 +558,23 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       }
 
       try {
+        console.log('[notifications] send button pressed', {
+          roomId,
+          userId: user?.id ?? null,
+          messageType: 'image',
+        });
         setIsSending(true);
         await sendImageMessage({
           roomId,
           imageUri: asset.uri,
         });
+        console.log('[notifications] message write success', {
+          roomId,
+          userId: user?.id ?? null,
+          messageType: 'image',
+        });
+
+        await promptForRoomNotifications();
       } catch (error) {
         Alert.alert(
           'Unable to send image',
@@ -330,13 +584,19 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         setIsSending(false);
       }
     },
-    [isSending, roomId, sendImageMessage],
+    [
+      isSending,
+      promptForRoomNotifications,
+      roomId,
+      sendImageMessage,
+      user,
+    ],
   );
 
   const handleChooseFromGallery = useCallback(async (): Promise<void> => {
     const options: ImageLibraryOptions = {
       mediaType: 'photo',
-      quality: 0.85,
+      quality: 0.8,
       selectionLimit: 1,
     };
 
@@ -364,7 +624,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
     const options: CameraOptions = {
       mediaType: 'photo',
-      quality: 0.85,
+      quality: 0.8,
       saveToPhotos: false,
     };
 
@@ -387,13 +647,17 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       {
         text: 'Camera',
         onPress: () => {
-          void handleTakePhoto();
+          handleTakePhoto().catch((error: unknown) => {
+            console.warn('Unable to launch the camera flow.', error);
+          });
         },
       },
       {
         text: 'Gallery',
         onPress: () => {
-          void handleChooseFromGallery();
+          handleChooseFromGallery().catch((error: unknown) => {
+            console.warn('Unable to launch the gallery flow.', error);
+          });
         },
       },
       {
@@ -405,9 +669,28 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
   const isSendDisabled = inputText.trim().length === 0 || isSending;
 
+  const handleLoadOlderMessagesPress = useCallback((): void => {
+    loadOlderMessages().catch((error: unknown) => {
+      console.warn('Unable to load older chat messages.', error);
+    });
+  }, [loadOlderMessages]);
+
+  const handleSendMessagePress = useCallback((): void => {
+    handleSendMessage().catch((error: unknown) => {
+      console.warn('Unable to trigger message sending.', error);
+    });
+  }, [handleSendMessage]);
+
   const renderMessage: ListRenderItem<ChatMessage> = ({ item }) => {
+    const isHighlighted = item.id === highlightedMessageId;
+
     return (
-      <View style={styles.messageCard}>
+      <View
+        style={[
+          styles.messageCard,
+          isHighlighted ? styles.highlightedMessageCard : null,
+        ]}
+      >
         {item.sender.avatarUrl ? (
           <Image
             source={{ uri: item.sender.avatarUrl }}
@@ -482,6 +765,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       </View>
 
       <FlatList
+        ref={messageListRef}
         contentContainerStyle={
           messages.length === 0 ? styles.emptyListContent : styles.listContent
         }
@@ -489,10 +773,19 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         inverted
         keyExtractor={item => item.id}
         renderItem={renderMessage}
-        onEndReached={() => void loadOlderMessages()}
+        onEndReached={handleLoadOlderMessagesPress}
         onEndReachedThreshold={0.2}
         showsVerticalScrollIndicator={false}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ItemSeparatorComponent={MessageListSeparator}
+        onScrollToIndexFailed={info => {
+          setTimeout(() => {
+            messageListRef.current?.scrollToIndex({
+              animated: true,
+              index: info.index,
+              viewPosition: 0.5,
+            });
+          }, 250);
+        }}
         ListFooterComponent={
           isLoadingMore ? (
             <View style={styles.paginationLoader}>
@@ -501,7 +794,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
           ) : hasMore ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => void loadOlderMessages()}
+              onPress={handleLoadOlderMessagesPress}
               style={({ pressed }) => [
                 styles.paginationButton,
                 pressed ? styles.paginationButtonPressed : null,
@@ -547,7 +840,7 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => void handleSendMessage()}
+          onPress={handleSendMessagePress}
           disabled={isSendDisabled}
           style={({ pressed }) => [
             styles.sendButton,
@@ -597,238 +890,230 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
 
 function createStyles(theme: AppTheme) {
   return StyleSheet.create({
-  container: {
-    backgroundColor: theme.colors.background,
-    flex: 1,
-  },
-  header: {
-    borderBottomColor: theme.colors.border,
-    borderBottomWidth: 1,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 16,
-  },
-  roomName: {
-    color: theme.colors.text,
-    fontSize: 24,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  roomDescription: {
-    color: theme.colors.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  listContent: {
-    padding: spacing.lg,
-  },
-  emptyListContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  separator: {
-    height: 12,
-  },
-  messageCard: {
-    alignItems: 'flex-start',
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: 'row',
-    padding: 16,
-  },
-  avatar: {
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: 22,
-    height: 44,
-    marginRight: 12,
-    width: 44,
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarFallbackText: {
-    color: theme.colors.textMuted,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  messageContent: {
-    flex: 1,
-  },
-  messageHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  senderName: {
-    color: theme.colors.text,
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '600',
-    marginRight: 12,
-  },
-  messageDate: {
-    color: theme.colors.textMuted,
-    fontSize: 12,
-  },
-  messageText: {
-    color: theme.colors.text,
-    fontSize: 15,
-    lineHeight: 22,
-    marginTop: 10,
-  },
-  messageImage: {
-    backgroundColor: 'transparent',
-    borderRadius: 12,
-    height: 220,
-    width: '100%',
-  },
-  imageModalOverlay: {
-    backgroundColor: theme.colors.overlay,
-    flex: 1,
-  },
-  imageModalCloseButton: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 10,
-  },
-  imageModalCloseText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  imageModalContent: {
-    alignItems: 'center',
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
-  },
-  fullScreenImage: {
-    height: '100%',
-    maxHeight: 720,
-    width: '100%',
-  },
-  composerContainer: {
-    alignItems: 'flex-end',
-    backgroundColor: theme.colors.surface,
-    borderTopColor: theme.colors.border,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
-  },
-  attachButton: {
-    alignItems: 'center',
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: 12,
-    height: 44,
-    justifyContent: 'center',
-    marginRight: 12,
-    width: 44,
-  },
-  attachButtonDisabled: {
-    opacity: 0.6,
-  },
-  attachButtonPressed: {
-    opacity: 0.85,
-  },
-  attachButtonText: {
-    color: theme.colors.text,
-    fontSize: 24,
-    fontWeight: '600',
-    lineHeight: 26,
-  },
-  input: {
-    backgroundColor: theme.colors.surfaceMuted,
-    borderColor: theme.colors.border,
-    borderRadius: 14,
-    borderWidth: 1,
-    color: theme.colors.text,
-    flex: 1,
-    fontSize: 15,
-    marginRight: 12,
-    maxHeight: 120,
-    minHeight: 44,
-    paddingBottom: 12,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-  },
-  sendButton: {
-    alignItems: 'center',
-    backgroundColor: theme.colors.primary,
-    borderRadius: 12,
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 16,
-  },
-  sendButtonDisabled: {
-    backgroundColor: theme.colors.primaryMuted,
-  },
-  sendButtonPressed: {
-    opacity: 0.85,
-  },
-  sendButtonText: {
-    color: theme.colors.onPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  centeredContainer: {
-    alignItems: 'center',
-    backgroundColor: theme.colors.background,
-    flex: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  statusTitle: {
-    color: theme.colors.text,
-    fontSize: 20,
-    fontWeight: '600',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  statusText: {
-    color: theme.colors.textMuted,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-  },
-  emptyState: {
-    alignItems: 'center',
-  },
-  paginationLoader: {
-    paddingVertical: 12,
-  },
-  paginationPrompt: {
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  paginationPromptText: {
-    color: theme.colors.textMuted,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  paginationButton: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  paginationButtonPressed: {
-    opacity: 0.85,
-  },
-  paginationButtonText: {
-    color: theme.colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
+    container: {
+      backgroundColor: theme.colors.background,
+      flex: 1,
+    },
+    header: {
+      borderBottomColor: theme.colors.border,
+      borderBottomWidth: 1,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 16,
+    },
+    roomName: {
+      color: theme.colors.text,
+      fontSize: 24,
+      fontWeight: '700',
+      marginBottom: 4,
+    },
+    roomDescription: {
+      color: theme.colors.textMuted,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    listContent: {
+      padding: spacing.lg,
+    },
+    emptyListContent: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    messageCard: {
+      alignItems: 'flex-start',
+      backgroundColor: theme.colors.surface,
+      borderColor: theme.colors.border,
+      borderRadius: 16,
+      borderWidth: 1,
+      flexDirection: 'row',
+      padding: 16,
+    },
+    highlightedMessageCard: {
+      borderColor: theme.colors.primary,
+      borderWidth: 2,
+    },
+    avatar: {
+      backgroundColor: theme.colors.surfaceMuted,
+      borderRadius: 22,
+      height: 44,
+      marginRight: 12,
+      width: 44,
+    },
+    avatarFallback: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarFallbackText: {
+      color: theme.colors.textMuted,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    messageContent: {
+      flex: 1,
+    },
+    messageHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 6,
+    },
+    senderName: {
+      color: theme.colors.text,
+      flex: 1,
+      fontSize: 16,
+      fontWeight: '600',
+      marginRight: 12,
+    },
+    messageDate: {
+      color: theme.colors.textMuted,
+      fontSize: 12,
+    },
+    messageText: {
+      color: theme.colors.text,
+      fontSize: 15,
+      lineHeight: 22,
+      marginTop: 10,
+    },
+    messageImage: {
+      backgroundColor: 'transparent',
+      borderRadius: 12,
+      height: 220,
+      width: '100%',
+    },
+    imageModalOverlay: {
+      backgroundColor: theme.colors.overlay,
+      flex: 1,
+    },
+    imageModalCloseButton: {
+      alignSelf: 'flex-end',
+      paddingHorizontal: 20,
+      paddingTop: 18,
+      paddingBottom: 10,
+    },
+    imageModalCloseText: {
+      color: '#FFFFFF',
+      fontSize: 16,
+      fontWeight: '600',
+    },
+    imageModalContent: {
+      alignItems: 'center',
+      flexGrow: 1,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+      paddingBottom: spacing.xl,
+    },
+    fullScreenImage: {
+      height: '100%',
+      maxHeight: 720,
+      width: '100%',
+    },
+    composerContainer: {
+      alignItems: 'flex-end',
+      backgroundColor: theme.colors.surface,
+      borderTopColor: theme.colors.border,
+      borderTopWidth: 1,
+      flexDirection: 'row',
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+    },
+    attachButton: {
+      alignItems: 'center',
+      backgroundColor: theme.colors.surfaceMuted,
+      borderRadius: 12,
+      height: 44,
+      justifyContent: 'center',
+      marginRight: 12,
+      width: 44,
+    },
+    attachButtonDisabled: {
+      opacity: 0.6,
+    },
+    attachButtonPressed: {
+      opacity: 0.85,
+    },
+    attachButtonText: {
+      color: theme.colors.text,
+      fontSize: 24,
+      fontWeight: '600',
+      lineHeight: 26,
+    },
+    input: {
+      backgroundColor: theme.colors.surfaceMuted,
+      borderColor: theme.colors.border,
+      borderRadius: 14,
+      borderWidth: 1,
+      color: theme.colors.text,
+      flex: 1,
+      fontSize: 15,
+      marginRight: 12,
+      maxHeight: 120,
+      minHeight: 44,
+      paddingBottom: 12,
+      paddingHorizontal: 14,
+      paddingTop: 12,
+    },
+    sendButton: {
+      alignItems: 'center',
+      backgroundColor: theme.colors.primary,
+      borderRadius: 12,
+      justifyContent: 'center',
+      minHeight: 44,
+      paddingHorizontal: 16,
+    },
+    sendButtonDisabled: {
+      backgroundColor: theme.colors.primaryMuted,
+    },
+    sendButtonPressed: {
+      opacity: 0.85,
+    },
+    sendButtonText: {
+      color: theme.colors.onPrimary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    centeredContainer: {
+      alignItems: 'center',
+      backgroundColor: theme.colors.background,
+      flex: 1,
+      justifyContent: 'center',
+      padding: spacing.lg,
+    },
+    statusTitle: {
+      color: theme.colors.text,
+      fontSize: 20,
+      fontWeight: '600',
+      marginBottom: 8,
+      textAlign: 'center',
+    },
+    statusText: {
+      color: theme.colors.textMuted,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: 'center',
+    },
+    emptyState: {
+      alignItems: 'center',
+    },
+    paginationLoader: {
+      paddingVertical: 12,
+    },
+    paginationButton: {
+      alignItems: 'center',
+      alignSelf: 'center',
+      backgroundColor: theme.colors.surface,
+      borderColor: theme.colors.border,
+      borderRadius: 999,
+      borderWidth: 1,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    paginationButtonPressed: {
+      opacity: 0.85,
+    },
+    paginationButtonText: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontWeight: '600',
+    },
   });
 }

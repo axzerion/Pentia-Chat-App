@@ -1,3 +1,4 @@
+import { FirebaseMessagingTypes } from '@react-native-firebase/messaging';
 import { Unsubscribe } from '../../types';
 
 export interface NotificationService {
@@ -5,5 +6,7 @@ export interface NotificationService {
   requestPermission(): Promise<boolean>;
   getToken(): Promise<string | null>;
   subscribeToTokenRefresh(listener: (token: string) => void): Unsubscribe;
-  subscribeToForegroundMessages(): Unsubscribe;
+  subscribeToForegroundMessages(
+    listener: (message: FirebaseMessagingTypes.RemoteMessage) => void,
+  ): Unsubscribe;
 }

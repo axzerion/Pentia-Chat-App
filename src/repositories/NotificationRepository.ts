@@ -1,3 +1,6 @@
+import { AppUser } from '../models';
+import { SaveDeviceTokenInput } from '../types';
+
 export interface NotificationRepository {
   getRoomNotificationPreference(
     userId: string,
@@ -10,7 +13,9 @@ export interface NotificationRepository {
     enabled: boolean,
   ): Promise<void>;
 
-  saveDeviceToken(userId: string, token: string): Promise<void>;
+  saveUserProfile(user: AppUser): Promise<void>;
 
-  removeDeviceToken(userId: string, token: string): Promise<void>;
+  saveDeviceToken(userId: string, input: SaveDeviceTokenInput): Promise<void>;
+
+  removeDeviceToken(userId: string, deviceId: string): Promise<void>;
 }

@@ -4,6 +4,7 @@ export type RootStackParamList = {
   ChatRooms: undefined;
   ChatRoom: {
     roomId: string;
+    messageId?: string;
   };
 };
 
