@@ -32,15 +32,17 @@ import {
   launchImageLibrary,
 } from 'react-native-image-picker';
 import { useAuth } from '../../auth';
-import { useChat } from '../contexts/ChatContext';
 import { useNotifications } from '../../notifications';
 import { useAppTheme } from '../../../shared/theme';
 import {
   ChatMessage,
-  ChatRoom,
   RootStackParamList,
 } from '../../../shared/types';
 import { AppTheme, spacing } from '../../../shared/theme';
+import { getUserAvatarFallback } from '../../../shared/utils/userDisplay';
+import { useChatMessages } from '../hooks/useChatMessages';
+import { useSendImage } from '../hooks/useSendImage';
+import { useSendMessage } from '../hooks/useSendMessage';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChatRoom'>;
 
@@ -51,36 +53,6 @@ function formatMessageDate(value: string): string {
     minute: '2-digit',
     month: 'short',
   });
-}
-
-function getAvatarFallback(displayName: string): string {
-  return displayName.trim().charAt(0).toUpperCase() || '?';
-}
-
-function mergeMessages(
-  existingMessages: ChatMessage[],
-  incomingMessages: ChatMessage[],
-): ChatMessage[] {
-  const messagesById = new Map<string, ChatMessage>();
-
-  [...existingMessages, ...incomingMessages].forEach(message => {
-    messagesById.set(message.id, message);
-  });
-
-  return Array.from(messagesById.values()).sort((leftMessage, rightMessage) => {
-    return (
-      new Date(rightMessage.createdAt).getTime() -
-      new Date(leftMessage.createdAt).getTime()
-    );
-  });
-}
-
-function getOldestMessageId(messages: ChatMessage[]): string | undefined {
-  return messages[messages.length - 1]?.id;
-}
-
-function shouldExpectOlderMessages(pageMessages: ChatMessage[]): boolean {
-  return pageMessages.length === 50;
 }
 
 async function requestAndroidCameraPermission(): Promise<boolean> {
@@ -124,32 +96,28 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     shouldPromptForRoomNotifications,
     setRoomNotificationsEnabled,
   } = useNotifications();
-  const {
-    getRoomById,
-    getRecentMessages,
-    getOlderMessages,
-    subscribeToMessages,
-    markRoomAsRead,
-    sendMessage,
-    sendImageMessage,
-  } = useChat();
   const styles = createStyles(theme);
-  const [room, setRoom] = useState<ChatRoom | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [inputText, setInputText] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
-  const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
-  const [hasMore, setHasMore] = useState<boolean>(false);
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(
     targetMessageId ?? null,
   );
   const messageListRef = useRef<FlatList<ChatMessage>>(null);
-  const targetMessageLoadAttemptRef = useRef<string | null>(null);
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const {
+    errorMessage,
+    hasMore,
+    isLoading,
+    isLoadingMore,
+    loadOlderMessages,
+    messages,
+    room,
+  } = useChatMessages({
+    roomId,
+    targetMessageId,
+    userId: user?.id,
+  });
   const targetMessageIndex = useMemo(
     () => messages.findIndex(message => message.id === targetMessageId),
     [messages, targetMessageId],
@@ -243,241 +211,9 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
     user,
   ]);
 
-  const loadOlderMessages = useCallback(async (): Promise<void> => {
-    if (isLoading || isLoadingMore || !hasMore || nextCursor === undefined) {
-      return;
-    }
-
-    try {
-      setIsLoadingMore(true);
-
-      const olderMessagesPage = await getOlderMessages(roomId, nextCursor, 50);
-
-      if (olderMessagesPage.messages.length === 0) {
-        setHasMore(false);
-        setNextCursor(undefined);
-        return;
-      }
-
-      setMessages(currentMessages =>
-        mergeMessages(olderMessagesPage.messages, currentMessages),
-      );
-
-      setNextCursor(olderMessagesPage.nextCursor);
-      setHasMore(olderMessagesPage.nextCursor !== undefined);
-    } catch (error) {
-      Alert.alert(
-        'Unable to load older messages',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
-    } finally {
-      setIsLoadingMore(false);
-    }
-  }, [getOlderMessages, hasMore, isLoading, isLoadingMore, nextCursor, roomId]);
-
   useEffect(() => {
-    targetMessageLoadAttemptRef.current = null;
     setHighlightedMessageId(targetMessageId ?? null);
-  }, [roomId, targetMessageId]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadRoomData = async (): Promise<void> => {
-      setIsLoading(true);
-
-      try {
-        const [openedRoom, recentMessagesPage] = await Promise.all([
-          getRoomById(roomId),
-          getRecentMessages(roomId, 50),
-        ]);
-
-        if (!isMounted) {
-          return;
-        }
-
-        if (openedRoom === null) {
-          setRoom(null);
-          setMessages([]);
-          setErrorMessage('Chat room not found.');
-          return;
-        }
-
-        setRoom(openedRoom);
-        const mergedMessages = mergeMessages([], recentMessagesPage.messages);
-        setMessages(mergedMessages);
-        setNextCursor(
-          recentMessagesPage.nextCursor ??
-            (shouldExpectOlderMessages(mergedMessages)
-              ? getOldestMessageId(mergedMessages)
-              : undefined),
-        );
-        setHasMore(
-          recentMessagesPage.nextCursor !== undefined ||
-            shouldExpectOlderMessages(mergedMessages),
-        );
-        setErrorMessage(null);
-
-        if (user !== null) {
-          await markRoomAsRead(user.id, roomId);
-        }
-      } catch (error) {
-        if (!isMounted) {
-          return;
-        }
-
-        setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : 'Unable to load this chat room right now.',
-        );
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    loadRoomData().catch((error: unknown) => {
-      console.warn('Unable to initialize the chat room.', error);
-    });
-
-    const unsubscribe = subscribeToMessages(
-      roomId,
-      nextMessages => {
-        if (!isMounted) {
-          return;
-        }
-
-        if (user !== null) {
-          markRoomAsRead(user.id, roomId).catch((error: unknown) => {
-            console.warn('Unable to mark the room as read.', error);
-          });
-        }
-
-        setMessages(currentMessages => {
-          if (currentMessages.length === 0) {
-            const initialMessages = mergeMessages([], nextMessages).slice(0, 50);
-            return initialMessages;
-          }
-
-          const currentMessageIds = new Set(
-            currentMessages.map(message => message.id),
-          );
-          const oldestLoadedTimestamp = currentMessages[currentMessages.length - 1]
-            ?.createdAt;
-          const unseenRecentMessages = nextMessages.filter(message => {
-            if (currentMessageIds.has(message.id)) {
-              return false;
-            }
-
-            if (oldestLoadedTimestamp === undefined) {
-              return true;
-            }
-
-            return (
-              new Date(message.createdAt).getTime() >=
-              new Date(oldestLoadedTimestamp).getTime()
-            );
-          });
-
-          return mergeMessages(currentMessages, unseenRecentMessages);
-        });
-
-        setNextCursor(currentCursor => {
-          if (currentCursor !== undefined) {
-            return currentCursor;
-          }
-
-          const initialMessages = mergeMessages([], nextMessages).slice(0, 50);
-
-          return shouldExpectOlderMessages(initialMessages)
-            ? getOldestMessageId(initialMessages)
-            : undefined;
-        });
-        setHasMore(currentHasMore => {
-          return currentHasMore || shouldExpectOlderMessages(nextMessages);
-        });
-      },
-      {
-        onError: error => {
-          if (!isMounted) {
-            return;
-          }
-
-          setErrorMessage(error.message);
-        },
-      },
-    );
-
-    return () => {
-      isMounted = false;
-      unsubscribe();
-    };
-  }, [getRecentMessages, getRoomById, markRoomAsRead, roomId, subscribeToMessages, user]);
-
-  useEffect(() => {
-    if (
-      isLoading ||
-      !targetMessageId ||
-      targetMessageLoadAttemptRef.current === targetMessageId
-    ) {
-      return;
-    }
-
-    let isCancelled = false;
-
-    const ensureTargetMessageIsLoaded = async (): Promise<void> => {
-      if (messages.some(message => message.id === targetMessageId)) {
-        targetMessageLoadAttemptRef.current = targetMessageId;
-        return;
-      }
-
-      let cursor = nextCursor;
-      let loadedMessages = messages;
-      targetMessageLoadAttemptRef.current = targetMessageId;
-
-      while (!isCancelled && cursor) {
-        try {
-          setIsLoadingMore(true);
-
-          const olderMessagesPage = await getOlderMessages(roomId, cursor, 50);
-
-          if (olderMessagesPage.messages.length === 0) {
-            setHasMore(false);
-            setNextCursor(undefined);
-            return;
-          }
-
-          loadedMessages = mergeMessages(olderMessagesPage.messages, loadedMessages);
-          cursor = olderMessagesPage.nextCursor;
-
-          setMessages(loadedMessages);
-          setNextCursor(cursor);
-          setHasMore(cursor !== undefined);
-
-          if (loadedMessages.some(message => message.id === targetMessageId)) {
-            return;
-          }
-        } catch (error) {
-          console.warn('Unable to load the target chat message.', error);
-          return;
-        } finally {
-          if (!isCancelled) {
-            setIsLoadingMore(false);
-          }
-        }
-      }
-    };
-
-    ensureTargetMessageIsLoaded().catch((error: unknown) => {
-      console.warn('Unable to load the target chat message.', error);
-    });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [getOlderMessages, isLoading, messages, nextCursor, roomId, targetMessageId]);
+  }, [targetMessageId]);
 
   useEffect(() => {
     if (targetMessageId === undefined || targetMessageIndex < 0) {
@@ -514,93 +250,22 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       }
     };
   }, [targetMessageId, targetMessageIndex]);
-
-  const handleSendMessage = useCallback(async (): Promise<void> => {
-    const trimmedText = inputText.trim();
-
-    if (trimmedText.length === 0 || isSending) {
-      return;
-    }
-
-    try {
-      console.log('[notifications] send button pressed', {
-        roomId,
-        userId: user?.id ?? null,
-        messageType: 'text',
-      });
-      setIsSending(true);
-
-      await sendMessage({
-        roomId,
-        text: trimmedText,
-      });
-      console.log('[notifications] message write success', {
-        roomId,
-        userId: user?.id ?? null,
-        messageType: 'text',
-      });
-
-      setInputText('');
-
-      await promptForRoomNotifications();
-    } catch (error) {
-      Alert.alert(
-        'Unable to send message',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
-    } finally {
-      setIsSending(false);
-    }
-  }, [
+  const { handleSendMessage } = useSendMessage({
     inputText,
     isSending,
-    promptForRoomNotifications,
+    onAfterSend: promptForRoomNotifications,
+    onInputTextChange: setInputText,
     roomId,
-    sendMessage,
-    user,
-  ]);
-
-  const handlePickedImage = useCallback(
-    async (asset: Asset | null): Promise<void> => {
-      if (!asset?.uri || isSending) {
-        return;
-      }
-
-      try {
-        console.log('[notifications] send button pressed', {
-          roomId,
-          userId: user?.id ?? null,
-          messageType: 'image',
-        });
-        setIsSending(true);
-        await sendImageMessage({
-          roomId,
-          imageUri: asset.uri,
-        });
-        console.log('[notifications] message write success', {
-          roomId,
-          userId: user?.id ?? null,
-          messageType: 'image',
-        });
-
-        await promptForRoomNotifications();
-      } catch (error) {
-        Alert.alert(
-          'Unable to send image',
-          error instanceof Error ? error.message : 'Please try again.',
-        );
-      } finally {
-        setIsSending(false);
-      }
-    },
-    [
-      isSending,
-      promptForRoomNotifications,
-      roomId,
-      sendImageMessage,
-      user,
-    ],
-  );
+    setIsSending,
+    userId: user?.id,
+  });
+  const { handleSendImage } = useSendImage({
+    isSending,
+    onAfterSend: promptForRoomNotifications,
+    roomId,
+    setIsSending,
+    userId: user?.id,
+  });
 
   const handleChooseFromGallery = useCallback(async (): Promise<void> => {
     const options: ImageLibraryOptions = {
@@ -620,8 +285,8 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       return;
     }
 
-    await handlePickedImage(getSelectedAsset(result.assets));
-  }, [handlePickedImage]);
+    await handleSendImage(getSelectedAsset(result.assets));
+  }, [handleSendImage]);
 
   const handleTakePhoto = useCallback(async (): Promise<void> => {
     const hasPermission = await requestAndroidCameraPermission();
@@ -648,8 +313,8 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
       return;
     }
 
-    await handlePickedImage(getSelectedAsset(result.assets));
-  }, [handlePickedImage]);
+    await handleSendImage(getSelectedAsset(result.assets));
+  }, [handleSendImage]);
 
   const promptForImageSource = useCallback((): void => {
     Alert.alert('Send image', 'Choose an image source.', [
@@ -708,7 +373,9 @@ export function ChatRoomScreen({ route }: Props): React.JSX.Element {
         ) : (
           <View style={[styles.avatar, styles.avatarFallback]}>
             <Text style={styles.avatarFallbackText}>
-              {getAvatarFallback(item.sender.displayName)}
+              {getUserAvatarFallback({
+                displayName: item.sender.displayName,
+              })}
             </Text>
           </View>
         )}
